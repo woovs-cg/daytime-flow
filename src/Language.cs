@@ -12,7 +12,8 @@ namespace GradientWallpaper
         SettingsRead, LanguageSave, ModeSave, SpeedSave, StartupSave, EnabledSave, WallpaperError,
         LiveFallback, Pending, LiveActive, EcoActive, Disabled, Enable, Pause, Preview, Now,
         PreviewTime, PreviewHelp, Night, Dawn, Morning, Day, Evening, Sunset, On,
-        Filters, Strength, Original, Vivid, Muted, Sepia, Contrast, Cool, Mono
+        Filters, Strength, Original, Vivid, Muted, Sepia, Contrast, Cool, Mono,
+        Updates, Checking, Downloading, Install, UpToDate, ConfirmUpdate, CheckFailed, NoWrite, UpdateFailed
     }
 
     internal sealed class Language

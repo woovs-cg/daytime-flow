@@ -9,11 +9,12 @@ namespace GradientWallpaper
         [STAThread]
         private static void Main(string[] args)
         {
+            bool updated = AppUpdate.Acknowledge(args);
             bool inTray = Array.Exists(args, value => value == "--tray");
             using (var mutex = new Mutex(false, @"Local\GradientWallpaper.Instance"))
             {
                 bool ownsMutex;
-                try { ownsMutex = mutex.WaitOne(0); }
+                try { ownsMutex = mutex.WaitOne(updated ? 15000 : 0); }
                 catch (AbandonedMutexException) { ownsMutex = true; }
                 if (!ownsMutex)
                 {

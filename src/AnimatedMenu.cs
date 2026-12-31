@@ -8,7 +8,7 @@ namespace GradientWallpaper
 {
     internal sealed class AnimatedMenu : ContextMenuStrip
     {
-        internal enum Glyph { None, Window, Play, Pause, Exit }
+        internal enum Glyph { None, Window, Play, Pause, Update, Exit }
 
         internal sealed class Entry : ToolStripMenuItem
         {
@@ -205,6 +205,11 @@ namespace GradientWallpaper
                             pen.Width = 3;
                             g.DrawLine(pen, -4, -6, -4, 6);
                             g.DrawLine(pen, 4, -6, 4, 6);
+                            break;
+                        case Glyph.Update:
+                            g.DrawLine(pen, 0, -8, 0, 3);
+                            g.DrawLines(pen, new[] { new Point(-5,-2), new Point(0,3), new Point(5,-2) });
+                            g.DrawLine(pen, -7, 7, 7, 7);
                             break;
                         case Glyph.Exit:
                             g.DrawArc(pen, -7, -7, 14, 14, -55, 290);

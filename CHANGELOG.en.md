@@ -1,0 +1,31 @@
+# Changelog
+
+[Русский](CHANGELOG.md) · [About Daytime Flow](README.en.md)
+
+## [0.4.0](https://github.com/woovs-cg/daytime-flow/releases/tag/v0.4.0)
+
+**In-app updates.** Daytime Flow checks GitHub for stable releases at startup and every 12 hours, even while running in the system tray.
+
+- Select **Updates** in the window or tray menu to check manually. When an update is available, a notification appears. Download and restart require your confirmation.
+- The app checks the file size, SHA-256 digest and assembly version. It keeps a backup and attempts to restore it if the new process does not confirm startup.
+- Settings and the startup path are preserved. Update controls are available in all eight languages.
+
+**Upgrading from 0.3.0 or earlier?** Choose **Exit** in the tray menu, replace the old executable with [DaytimeFlow.exe](https://github.com/woovs-cg/daytime-flow/releases/download/v0.4.0/DaytimeFlow.exe) and run it. You need write access to the app folder. Future updates can be installed from the app.
+
+## [0.3.0](https://github.com/woovs-cg/daytime-flow/releases/tag/v0.3.0)
+
+- Added six filters with preview tiles, adjustable intensity and smooth transitions. Gradients now use OKLCH.
+- Updated controls, menus and tray animations. Fixed overlapping labels at higher Windows display scales and improved slider responsiveness.
+
+## [0.2.1](https://github.com/woovs-cg/daytime-flow/releases/tag/v0.2.1)
+
+- Renamed Gradient Wallpaper to Daytime Flow. The executable is now called `DaytimeFlow.exe`.
+
+## [0.2](https://github.com/woovs-cg/daytime-flow/releases/tag/v0.2)
+
+- Added live wallpaper, energy-saving mode and motion speeds from 0.25× to 3×.
+- Added eight interface languages and improved layout at 150% display scaling.
+
+## [0.1](https://github.com/woovs-cg/daytime-flow/releases/tag/v0.1)
+
+- First release of Gradient Wallpaper for Windows 10 and 11. Added local-time gradients, minute-by-minute updates, a time preview, tray controls and optional startup with Windows.

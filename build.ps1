@@ -19,7 +19,7 @@ $resources = foreach ($kind in 'Locales', 'Flags') {
 }
 $arguments = @(
     '/nologo', '/target:winexe', '/platform:anycpu', '/unsafe', '/optimize+', '/codepage:65001',
-    '/r:System.Drawing.dll', '/r:System.Windows.Forms.dll', '/r:Accessibility.dll',
+    '/r:System.Drawing.dll', '/r:System.Windows.Forms.dll', '/r:Accessibility.dll', '/r:System.Runtime.Serialization.dll',
     ('/win32manifest:' + (Join-Path $root 'app.manifest')),
     ('/out:' + (Join-Path $output 'DaytimeFlow.exe'))
 )

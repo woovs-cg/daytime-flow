@@ -39,6 +39,11 @@ namespace GradientWallpaper
         private readonly Label subtitle;
         private readonly Label dayCycle;
         private readonly LanguagePicker languagePicker;
+        private readonly RoundedButton updates;
+        private readonly AnimatedMenu.Entry trayUpdates;
+        private DateTime nextUpdateCheck = DateTime.UtcNow.AddSeconds(4);
+        private AppUpdate availableUpdate;
+        private bool checking, downloading, installing;
         private readonly NotifyIcon tray;
         private readonly AnimatedMenu.Entry trayToggle;
         private readonly AnimatedMenu.Entry trayOpen;
@@ -97,11 +102,18 @@ namespace GradientWallpaper
                 Bounds = new Rectangle(32, 32, 49, 49), Image = brandImage,
                 SizeMode = PictureBoxSizeMode.Zoom, TabStop = false
             });
-            AddLabel(this, AppInfo.DisplayName, 96, 21, 550, 53, 29, White, FontStyle.Bold);
+            AddLabel(this, AppInfo.DisplayName, 96, 21, 340, 53, 29, White, FontStyle.Bold);
             subtitle = AddLabel(this, "", 98, 73, 540, 25, 10.5f, Muted);
+            updates = new RoundedButton
+            {
+                Bounds = new Rectangle(448, 28, 190, 42), BackColor = Canvas,
+                Cursor = Cursors.Hand, TabIndex = 6
+            };
+            updates.Click += (sender, args) => CheckUpdates(true);
+            Controls.Add(updates);
             languagePicker = new LanguagePicker
             {
-                Bounds = new Rectangle(650, 32, 182, 44), BackColor = Canvas, TabIndex = 0
+                Bounds = new Rectangle(650, 28, 182, 42), BackColor = Canvas, TabIndex = 0
             };
             languagePicker.LanguageChosen += ChangeLanguage;
             Controls.Add(languagePicker);
@@ -187,8 +199,9 @@ namespace GradientWallpaper
             menu = new AnimatedMenu { ShowImageMargin = false, ShowCheckMargin = false, Font = Font };
             trayOpen = new AnimatedMenu.Entry(AnimatedMenu.Glyph.Window);
             trayToggle = new AnimatedMenu.Entry(AnimatedMenu.Glyph.Play);
+            trayUpdates = new AnimatedMenu.Entry(AnimatedMenu.Glyph.Update);
             trayExit = new AnimatedMenu.Entry(AnimatedMenu.Glyph.Exit);
-            menu.Items.AddRange(new ToolStripItem[] { trayOpen, trayToggle, new ToolStripSeparator(), trayExit });
+            menu.Items.AddRange(new ToolStripItem[] { trayOpen, trayToggle, trayUpdates, new ToolStripSeparator(), trayExit });
 
             // Wait for the fade to finish before activating or disposing the window.
             ToolStripItem pendingCommand = null;
@@ -203,11 +216,13 @@ namespace GradientWallpaper
                     if (exiting) return;
                     if (command == trayOpen) Open();
                     else if (command == trayToggle) Toggle();
-                    else if (command == trayExit) { exiting = true; Close(); }
+                    else if (command == trayUpdates) { Open(); CheckUpdates(true); }
+                    else if (command == trayExit && !installing) { exiting = true; Close(); }
                 }));
             };
             trayTimer.Tick += (sender, args) => AdvanceTrayTransition();
             tray = new NotifyIcon { Icon = appIcon, Visible = true, ContextMenuStrip = menu };
+            tray.BalloonTipClicked += (sender, args) => { if (availableUpdate != null) Open(); };
             tray.MouseClick += (sender, args) => { if (args.Button == MouseButtons.Left) Open(); };
 
             try
@@ -380,8 +395,93 @@ namespace GradientWallpaper
             SyncFrameTimer();
         }
 
+        private void UpdateButton()
+        {
+            string label = language[checking ? TextKey.Checking : downloading ? TextKey.Downloading :
+                availableUpdate != null ? TextKey.Install : TextKey.Updates];
+            if (availableUpdate != null && !checking && !downloading) label += " " + availableUpdate.Version;
+            updates.Primary = availableUpdate != null;
+            updates.Enabled = trayUpdates.Enabled = !checking && !downloading;
+            updates.Text = trayUpdates.Text = label;
+        }
+
+        private async void CheckUpdates(bool manual)
+        {
+            if (checking || downloading || exiting) return;
+            nextUpdateCheck = DateTime.UtcNow.AddHours(12);
+            if (!manual || availableUpdate == null)
+            {
+                checking = true;
+                UpdateButton();
+                try
+                {
+                    var result = await Task.Run(() => AppUpdate.Check());
+                    if (exiting || IsDisposed) return;
+                    if (!manual && result != null && (availableUpdate == null || availableUpdate.Version != result.Version))
+                        tray.ShowBalloonTip(6000, AppInfo.DisplayName, language[TextKey.Install] + " " + result.Version, ToolTipIcon.Info);
+                    availableUpdate = result;
+                }
+                catch (Exception ex)
+                {
+                    Trace.TraceError(ex.ToString());
+                    if (manual && !exiting && !IsDisposed) UpdateMessage(TextKey.CheckFailed);
+                    return;
+                }
+                finally
+                {
+                    checking = false;
+                    if (!exiting && !IsDisposed) UpdateButton();
+                }
+            }
+            if (!manual || exiting || IsDisposed) return;
+            if (availableUpdate == null) { UpdateMessage(TextKey.UpToDate); return; }
+            if (MessageBox.Show(this, String.Format(language[TextKey.ConfirmUpdate], AppUpdate.Current, availableUpdate.Version),
+                AppInfo.DisplayName, MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2)
+                != DialogResult.Yes) return;
+
+            downloading = true;
+            UpdateButton();
+            try
+            {
+                var update = availableUpdate;
+                byte[] data = await Task.Run(() => update.Download());
+                if (exiting || IsDisposed) return;
+                bool inTray = !Visible || hidingToTray;
+                installing = true;
+                trayExit.Enabled = false;
+                await Task.Run(() => update.Install(data, inTray));
+                if (exiting || IsDisposed) return;
+                exiting = true;
+                Close();
+            }
+            catch (Exception ex)
+            {
+                Trace.TraceError(ex.ToString());
+                if (exiting || IsDisposed) return;
+                availableUpdate = null;
+                if (!Visible) Open();
+                UpdateMessage(ex is UnauthorizedAccessException ? TextKey.NoWrite : TextKey.UpdateFailed);
+            }
+            finally
+            {
+                installing = downloading = false;
+                if (!exiting && !IsDisposed)
+                {
+                    trayExit.Enabled = true;
+                    UpdateButton();
+                }
+            }
+        }
+
+        private void UpdateMessage(TextKey key)
+        {
+            MessageBox.Show(this, String.Format(language[key], AppUpdate.Current), AppInfo.DisplayName,
+                MessageBoxButtons.OK, key == TextKey.UpToDate ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+        }
+
         private void Tick()
         {
+            if (DateTime.UtcNow >= nextUpdateCheck) CheckUpdates(false);
             if (PreviewVisible && !animated && followsClock) RefreshPreview();
             if (animated && enabled)
             {
@@ -493,13 +593,15 @@ namespace GradientWallpaper
             startup.Text = language[TextKey.Startup];
             trayOpen.Text = String.Format(language.Culture, language[TextKey.Open], AppInfo.DisplayName);
             trayExit.Text = language[TextKey.Exit];
+            UpdateButton();
             int rowHeight = Font.Height * 2;
             int textWidth = 0;
-            foreach (TextKey key in new[] { TextKey.Enable, TextKey.Pause, TextKey.Exit })
+            foreach (TextKey key in new[] { TextKey.Enable, TextKey.Pause, TextKey.Exit, TextKey.Updates, TextKey.Checking, TextKey.Downloading })
                 textWidth = Math.Max(textWidth, TextRenderer.MeasureText(language[key], Font).Width);
             textWidth = Math.Max(textWidth, TextRenderer.MeasureText(trayOpen.Text, Font).Width);
+            textWidth = Math.Max(textWidth, TextRenderer.MeasureText(language[TextKey.Install] + " 00.00.00", Font).Width);
             menu.MinimumSize = new Size(textWidth + rowHeight * 3 / 2, 0);
-            foreach (var command in new[] { trayOpen, trayToggle, trayExit })
+            foreach (var command in new[] { trayOpen, trayToggle, trayUpdates, trayExit })
             {
                 command.AutoSize = false;
                 command.Size = new Size(menu.MinimumSize.Width, rowHeight);
