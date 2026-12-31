@@ -13,7 +13,8 @@ namespace GradientWallpaper
         LiveFallback, Pending, LiveActive, EcoActive, Disabled, Enable, Pause, Preview, Now,
         PreviewTime, PreviewHelp, Night, Dawn, Morning, Day, Evening, Sunset, On,
         Filters, Strength, Original, Vivid, Muted, Sepia, Contrast, Cool, Mono,
-        Updates, Checking, Downloading, Install, UpToDate, ConfirmUpdate, CheckFailed, NoWrite, UpdateFailed
+        Updates, Checking, Downloading, Install, UpToDate, ConfirmUpdate, CheckFailed, NoWrite, UpdateFailed,
+        About, Author, Changes, NoNotes, Close, Later, InstallNow, LinkFailed
     }
 
     internal sealed class Language

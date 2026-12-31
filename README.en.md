@@ -32,11 +32,13 @@ The language menu changes both the window and the tray menu. Choose English, Rus
 
 ## Updates
 
-**Upgrading from 0.3.0 or earlier?** Choose **Exit** in the tray menu, replace the old executable with [the latest DaytimeFlow.exe](https://github.com/woovs-cg/daytime-flow/releases/latest/download/DaytimeFlow.exe) and run it. Starting with 0.4.0, you can install future updates from the app.
+Open **About** in the main window or system tray to see the version, the author [woovs-cg](https://github.com/woovs-cg), the project link and the installed release notes. These notes work offline.
+
+**Switching from 0.3.0, 0.4.0 or an earlier release?** Choose **Exit** in the tray menu, replace the old executable with [DaytimeFlow.exe](https://github.com/woovs-cg/daytime-flow/releases/download/v0.3.1/DaytimeFlow.exe) and run it. Version 0.4.0 considers 0.3.1 an older version and will not offer it automatically. Your settings are preserved.
 
 Daytime Flow checks GitHub for the latest stable release at startup and every 12 hours, including while in the tray. Select **Updates** in the window or tray menu to check manually.
 
-Select **Update to …** and confirm to download the new executable and restart. The app verifies the file size, SHA-256 digest and assembly version before replacing the executable in its original location. You need write access to that folder. Your settings and startup path are preserved.
+Select **Update to …** to read the release notes. Choose **Install update** to download and restart, or **Later** to postpone. The app verifies the file size, SHA-256 digest and assembly version before replacing the executable in its original location. You need write access to that folder. Your settings and startup path are preserved.
 
 The previous executable is saved alongside the new one as a `.bak` file. If the new process fails to confirm startup, the app attempts to restore the backup. You can delete the backup once the update succeeds.
 

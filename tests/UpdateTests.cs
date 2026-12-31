@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Text;
 using System.Security.Cryptography;
@@ -44,6 +44,12 @@ internal static class UpdateTests
         Reject(() => Parse(json.Replace("github.com", "example.org")));
         Reject(() => Parse(json.Replace("sha256:", "")));
         var update = Parse(json);
+        if (update.Notes(false) != "") throw new Exception("Missing notes");
+        var bilingual = Parse(json.Insert(1, @"""body"":""## Русский\n- **Новое**\n## English\n- [New](https://example.org)"","));
+        if (bilingual.Notes(true) != "• Новое" || bilingual.Notes(false) != "• New")
+            throw new Exception("Release note selection failed");
+        if (AppUpdate.PlainText("![image](https://example.org)Test") != "Test")
+            throw new Exception("Embedded image handling failed");
         var damaged = (byte[])bytes.Clone();
         damaged[0] ^= 1;
         Reject(() => update.Install(damaged, true));

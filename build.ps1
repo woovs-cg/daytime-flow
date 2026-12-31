@@ -17,6 +17,9 @@ $resources = foreach ($kind in 'Locales', 'Flags') {
         '/resource:' + $file + ',' + $kind + '.' + [System.IO.Path]::GetFileName($file)
     }
 }
+foreach ($file in 'CHANGELOG.md', 'CHANGELOG.en.md') {
+    $resources += '/resource:' + (Join-Path $root $file) + ',' + $file
+}
 $arguments = @(
     '/nologo', '/target:winexe', '/platform:anycpu', '/unsafe', '/optimize+', '/codepage:65001',
     '/r:System.Drawing.dll', '/r:System.Windows.Forms.dll', '/r:Accessibility.dll', '/r:System.Runtime.Serialization.dll',

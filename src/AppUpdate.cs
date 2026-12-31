@@ -7,22 +7,26 @@ using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
 using System.Security.Cryptography;
 using System.Threading;
+using System.Text.RegularExpressions;
 
 namespace GradientWallpaper
 {
     internal sealed class AppUpdate
     {
         private const string Repo = "woovs-cg/daytime-flow";
+        public const string ProjectUrl = "https://github.com/" + Repo;
         private const string AssetName = "DaytimeFlow.exe";
         private const string Endpoint = "https://api.github.com/repos/" + Repo + "/releases/latest";
         private const int MaxBytes = 32 * 1024 * 1024;
         public static readonly Version Current = Normalize(Assembly.GetExecutingAssembly().GetName().Version);
         public readonly Version Version;
         private readonly Asset asset;
+        private readonly string notes;
 
         [DataContract]
         private sealed class Release
         {
+            [DataMember] public string body { get; set; }
             [DataMember] public string tag_name { get; set; }
             [DataMember] public bool draft { get; set; }
             [DataMember] public bool prerelease { get; set; }
@@ -38,10 +42,36 @@ namespace GradientWallpaper
             [DataMember] public long size { get; set; }
         }
 
-        private AppUpdate(Version version, Asset asset)
+        private AppUpdate(Version version, Asset asset, string notes)
         {
             Version = version;
             this.asset = asset;
+            this.notes = notes;
+        }
+
+        public string Notes(bool russian)
+        {
+            string text = (notes ?? "").Replace("\r", "");
+            // The project publishes parallel sections. Keep all text for unrecognised layouts.
+            var sections = Regex.Split(text, @"(?im)^##[ \t]+(Русский|English)[ \t]*$");
+            if (sections.Length >= 5)
+            {
+                string language = russian ? "Русский" : "English";
+                for (int i = 1; i < sections.Length; i += 2)
+                    if (String.Equals(language, sections[i], StringComparison.OrdinalIgnoreCase))
+                        text = sections[i + 1];
+            }
+            return PlainText(text);
+        }
+
+        internal static string PlainText(string text)
+        {
+            // Display remote notes as inert text. Never load embedded images or follow supplied links.
+            text = Regex.Replace(text, @"!\[[^\]\n]*\]\([^\n)]*\)", "");
+            text = Regex.Replace(text, @"\[([^\]\n]+)\]\([^\n)]*\)", "$1");
+            text = Regex.Replace(text, @"(?m)^#{1,6} +", "");
+            text = Regex.Replace(text, @"(?m)^[-*] +", "• ");
+            return text.Replace("**", "").Replace("`", "").Trim();
         }
 
         private static Version Normalize(Version version)
@@ -68,13 +98,13 @@ namespace GradientWallpaper
             version = Normalize(version);
             if (version <= Normalize(current)) return null;
 
-            string expected = "https://github.com/" + Repo + "/releases/download/" + tag + "/" + AssetName;
+            string expected = ProjectUrl + "/releases/download/" + tag + "/" + AssetName;
             if (release.assets != null)
                 foreach (var item in release.assets)
                     if (item != null && item.name == AssetName && item.browser_download_url == expected &&
                         item.size > 0 && item.size <= MaxBytes && item.digest != null &&
                         item.digest.StartsWith("sha256:", StringComparison.Ordinal) && item.digest.Length == 71)
-                        return new AppUpdate(version, item);
+                        return new AppUpdate(version, item, release.body);
             throw new InvalidDataException();
         }
 
