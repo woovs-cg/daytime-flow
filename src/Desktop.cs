@@ -17,6 +17,19 @@ namespace GradientWallpaper
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppName);
         private const string UserSettings = @"HKEY_CURRENT_USER\" + SettingsKey;
 
+        public static bool LightTheme
+        {
+            get
+            {
+                int choice = GetNumber("LightTheme", -1);
+                if (choice >= 0) return choice == 1;
+                return Equals(Registry.GetValue(
+                    @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+                    "AppsUseLightTheme", 1), 1);
+            }
+            set { SetNumber("LightTheme", value ? 1 : 0); }
+        }
+
         public static string LanguageCode
         {
             get { return Registry.GetValue(UserSettings, "Language", null) as string; }

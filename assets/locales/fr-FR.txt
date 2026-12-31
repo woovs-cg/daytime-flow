@@ -59,3 +59,7 @@ Close=Fermer
 Later=Plus tard
 InstallNow=Installer
 LinkFailed=Impossible d’ouvrir le navigateur.
+Minimize=Réduire
+CheckNow=Rechercher des mises à jour
+Theme=Changer de thème
+ThemeSave=Impossible d’enregistrer le thème.

@@ -59,3 +59,7 @@ Close=关闭
 Later=稍后
 InstallNow=安装更新
 LinkFailed=无法打开浏览器。
+Minimize=最小化
+CheckNow=检查更新
+Theme=切换主题
+ThemeSave=无法保存主题。

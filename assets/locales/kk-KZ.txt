@@ -59,3 +59,7 @@ Close=Жабу
 Later=Кейін
 InstallNow=Орнату
 LinkFailed=Браузерді ашу мүмкін болмады.
+Minimize=Кішірейту
+CheckNow=Жаңартуларды тексеру
+Theme=Тақырыпты ауыстыру
+ThemeSave=Тақырып сақталмады.

@@ -59,3 +59,7 @@ Close=Schließen
 Later=Später
 InstallNow=Installieren
 LinkFailed=Der Browser konnte nicht geöffnet werden.
+Minimize=Minimieren
+CheckNow=Nach Updates suchen
+Theme=Design wechseln
+ThemeSave=Design konnte nicht gespeichert werden.

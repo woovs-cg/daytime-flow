@@ -65,39 +65,27 @@ namespace GradientWallpaper
             return (value / 100m).ToString("0.##", language.Culture) + "×";
         }
 
-        private int Inset { get { return percent ? Height / 2 : Height * 19 / 47; } }
+        private int Inset { get { return Height / 2; } }
         private int RailWidth { get { return Math.Max(1, Width - 2 * Inset); } }
 
         protected override void OnPaint(PaintEventArgs e)
         {
             Graphics graphics = e.Graphics;
             graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            Color rail = Enabled ? motion.Tint(Color.FromArgb(108, 105, 132), Color.FromArgb(147, 141, 176), Color.FromArgb(164, 157, 196)) : Color.FromArgb(73, 75, 88);
-            Color active = Enabled ? motion.Tint(ForeColor, Color.FromArgb(228, 219, 255), Color.White) : Color.FromArgb(123, 125, 138);
-            Color text = Enabled ? Color.FromArgb(200, 198, 218) : Color.FromArgb(146, 148, 161);
-            int y = percent ? Height / 2 : Height * 11 / 47;
+            Color rail = Enabled ? MainWindow.Rail : MainWindow.Edge;
+            Color active = Enabled ? MainWindow.Accent : MainWindow.Rail;
+            int y = Height / 2;
             int knob = dragX >= 0 ? dragX :
                 Inset + (int)Math.Round(RailWidth * (double)(value - Minimum) / (Step * LastStop));
-            int radius = Math.Max(4, percent ? Height * 8 / 28 : Height * 8 / 47);
+            int radius = Math.Max(4, Height * 10 / 28);
 
-            using (var railPen = new Pen(rail, Math.Max(2, radius / 2f)))
+            using (var railPen = new Pen(rail, Math.Max(2, radius / 3f)))
             using (var activePen = new Pen(active, railPen.Width))
-            using (var tickPen = new Pen(active))
             {
                 railPen.StartCap = railPen.EndCap = LineCap.Round;
                 activePen.StartCap = activePen.EndCap = LineCap.Round;
                 graphics.DrawLine(railPen, Inset, y, Width - Inset, y);
                 if (Enabled) graphics.DrawLine(activePen, Inset, y, knob, y);
-                for (int i = 0; !percent && i <= LastStop; i++)
-                {
-                    int x = Inset + RailWidth * i / LastStop;
-                    graphics.DrawLine(tickPen, x, y + Height * 7 / 47, x, y + Height * 13 / 47);
-                    int stop = (i + 1) * Step;
-                    var box = new Rectangle(x - Inset, Height * 28 / 47, Inset * 2 + 1, Height * 18 / 47);
-                    TextRenderer.DrawText(graphics, Format(stop), Font, box, stop == value ? active : text,
-                        TextFormatFlags.NoPadding | TextFormatFlags.SingleLine |
-                        TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
-                }
             }
             DrawThumb(graphics, knob, y, radius, active, Focused && ShowFocusCues, motion);
         }
@@ -111,14 +99,15 @@ namespace GradientWallpaper
                 using (var halo = new SolidBrush(Color.FromArgb((int)(glow * 55 + motion.Press * 40), color)))
                     g.FillEllipse(halo, x - outer, y - outer, outer * 2, outer * 2);
             }
-            float r = radius * (float)(1 + .16 * motion.Hover - .28 * motion.Press);
-            var bounds = new RectangleF(x - r, y - r, r * 2, r * 2);
+            float r = radius * (float)(.58 + .16 * motion.Hover - .18 * motion.Press);
+            var bounds = new RectangleF(x - radius, y - radius, radius * 2, radius * 2);
             using (var fill = new SolidBrush(color))
-            using (var edge = new Pen(focused ? Color.White : Color.FromArgb(17, 19, 28),
-                Math.Max(1, radius / 5f)))
+            using (var outerFill = new SolidBrush(MainWindow.Surface))
+            using (var edge = new Pen(focused ? MainWindow.Ink : MainWindow.Edge, focused ? 2 : 1))
             {
-                g.FillEllipse(fill, bounds);
+                g.FillEllipse(outerFill, bounds);
                 g.DrawEllipse(edge, bounds);
+                g.FillEllipse(fill, x - r, y - r, r * 2, r * 2);
             }
         }
 

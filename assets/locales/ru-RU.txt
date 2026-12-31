@@ -59,3 +59,7 @@ Close=Закрыть
 Later=Позже
 InstallNow=Установить
 LinkFailed=Не удалось открыть браузер.
+Minimize=Свернуть
+CheckNow=Проверить обновления
+Theme=Сменить тему
+ThemeSave=Не удалось сохранить тему.

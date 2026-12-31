@@ -59,3 +59,7 @@ Close=Затвори
 Later=Касније
 InstallNow=Инсталирај
 LinkFailed=Није могуће отворити прегледач.
+Minimize=Умањи
+CheckNow=Провери ажурирања
+Theme=Промени тему
+ThemeSave=Чување теме није успело.

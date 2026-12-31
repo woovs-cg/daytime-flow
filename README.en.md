@@ -28,7 +28,9 @@ Daytime Flow uses OKLCH for gradients and transitions between times of day. The 
 
 **Start with Windows** launches the app in the tray when you sign in. Wallpaper updates resume if they were enabled.
 
-The language menu changes both the window and the tray menu. Choose English, Russian, Serbian (Cyrillic), Kazakh, German, French, Japanese or Simplified Chinese. Flags are from [Flagpedia](https://flagpedia.net/download).
+Drag the top bar to move the window. Select the flag at the top right to change the language of both the window and the tray menu. Choose English, Russian, Serbian (Cyrillic), Kazakh, German, French, Japanese or Simplified Chinese. Flags are from [Flagpedia](https://flagpedia.net/download).
+
+Use the sun or moon button to the left of the flag to switch the window and tray menu between light and dark themes. Daytime Flow starts with your Windows app theme and remembers your choice once you switch.
 
 ## Updates
 
@@ -36,7 +38,7 @@ Open **About** in the main window or system tray to see the version, the author 
 
 **Switching from 0.3.0, 0.4.0 or an earlier release?** Choose **Exit** in the tray menu, replace the old executable with [DaytimeFlow.exe](https://github.com/woovs-cg/daytime-flow/releases/download/v0.3.1/DaytimeFlow.exe) and run it. Version 0.4.0 considers 0.3.1 an older version and will not offer it automatically. Your settings are preserved.
 
-Daytime Flow checks GitHub for the latest stable release at startup and every 12 hours, including while in the tray. Select **Updates** in the window or tray menu to check manually.
+Daytime Flow checks GitHub for the latest stable release at startup and every 12 hours, including while in the tray. To check manually, select the paper icon beside the flag, then **Check for updates** below the release notes. You can also select **Updates** in the tray menu.
 
 Select **Update to …** to read the release notes. Choose **Install update** to download and restart, or **Later** to postpone. The app verifies the file size, SHA-256 digest and assembly version before replacing the executable in its original location. You need write access to that folder. Your settings and startup path are preserved.
 

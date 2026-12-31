@@ -14,7 +14,7 @@ namespace GradientWallpaper
         PreviewTime, PreviewHelp, Night, Dawn, Morning, Day, Evening, Sunset, On,
         Filters, Strength, Original, Vivid, Muted, Sepia, Contrast, Cool, Mono,
         Updates, Checking, Downloading, Install, UpToDate, ConfirmUpdate, CheckFailed, NoWrite, UpdateFailed,
-        About, Author, Changes, NoNotes, Close, Later, InstallNow, LinkFailed
+        About, Author, Changes, NoNotes, Close, Later, InstallNow, LinkFailed, Minimize, CheckNow, Theme, ThemeSave
     }
 
     internal sealed class Language
