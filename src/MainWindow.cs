@@ -18,25 +18,42 @@ namespace GradientWallpaper
         private static readonly Color Accent = Color.FromArgb(206, 191, 255);
         private static readonly Color Alert = Color.FromArgb(255, 174, 183);
 
+        private readonly Label filterTitle;
+        private readonly Label intensityLabel;
+        private readonly Label intensityValue;
+        private readonly ValueScale intensity;
+        private readonly FilterTile[] tiles = new FilterTile[Enum.GetValues(typeof(Filter)).Length];
+        private FilterSettings appearance = new FilterSettings(Filter.Original, 100);
+        private readonly Stopwatch filterTransition = new Stopwatch();
+        private FilterMix currentMix, previousMix, targetMix;
+        private int tileMinute = -1;
         private readonly Preview preview;
         private readonly DayTrack track;
         private readonly Button live;
         private readonly Button toggle;
         private readonly CheckBox startup;
         private readonly CheckBox energySaver;
-        private readonly SpeedScale speed;
+        private readonly ValueScale speed;
         private readonly Label speedValue;
         private readonly Label status;
         private readonly Label subtitle;
         private readonly Label dayCycle;
         private readonly LanguagePicker languagePicker;
         private readonly NotifyIcon tray;
-        private readonly ToolStripMenuItem trayToggle;
-        private readonly ToolStripMenuItem trayOpen;
-        private readonly ToolStripMenuItem trayExit;
+        private readonly AnimatedMenu.Entry trayToggle;
+        private readonly AnimatedMenu.Entry trayOpen;
+        private readonly AnimatedMenu.Entry trayExit;
         private readonly Timer timer;
         private readonly Timer frameTimer;
-        private readonly ContextMenuStrip menu;
+        private readonly Timer trayTimer = new Timer { Interval = 15 };
+        private readonly Stopwatch trayClock = new Stopwatch();
+        private Point windowOrigin;
+        private Size trayOffset;
+        private double trayProgress;
+        private bool hidingToTray;
+        private readonly Timer filterTimer = new Timer { Interval = 16 };
+        private bool filterPending;
+        private readonly AnimatedMenu menu;
         private readonly Icon appIcon;
         private readonly Bitmap brandImage;
 
@@ -63,7 +80,7 @@ namespace GradientWallpaper
             SuspendLayout();
             AutoScaleMode = AutoScaleMode.Dpi;
             AutoScaleDimensions = new SizeF(96, 96);
-            ClientSize = new Size(864, 680);
+            ClientSize = new Size(864, 700);
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
@@ -75,7 +92,7 @@ namespace GradientWallpaper
             Icon = appIcon;
 
             brandImage = appIcon.ToBitmap();
-            Controls.Add(new PictureBox
+            Controls.Add(new BrandIcon
             {
                 Bounds = new Rectangle(32, 32, 49, 49), Image = brandImage,
                 SizeMode = PictureBoxSizeMode.Zoom, TabStop = false
@@ -89,27 +106,51 @@ namespace GradientWallpaper
             languagePicker.LanguageChosen += ChangeLanguage;
             Controls.Add(languagePicker);
 
-            preview = new Preview { Bounds = new Rectangle(32, 115, 800, 242), TabStop = false };
+            preview = new Preview { Bounds = new Rectangle(32, 106, 800, 174), TabStop = false };
             Controls.Add(preview);
 
-            var panel = new Panel { Bounds = new Rectangle(32, 372, 800, 115), BackColor = Surface, TabIndex = 1 };
+            // Keep nested layouts suspended during construction so WinForms scales labels only once.
+            var panel = new RoundedPanel { Bounds = new Rectangle(32, 290, 800, 99), BackColor = Surface, TabIndex = 1 };
+            panel.SuspendLayout();
             Controls.Add(panel);
-            dayCycle = AddLabel(panel, "", 18, 16, 420, 30, 12, White, FontStyle.Bold, autoSize: true);
-            live = new ClockButton
+            dayCycle = AddLabel(panel, "", 18, 10, 420, 30, 12, White, FontStyle.Bold, autoSize: true);
+            live = new RoundedButton
             {
-                Bounds = new Rectangle(553, 8, 229, 34),
+                Bounds = new Rectangle(553, 4, 229, 34),
                 BackColor = Surface, Cursor = Cursors.Hand
             };
             live.Click += (sender, args) => { followsClock = true; RefreshPreview(); };
             panel.Controls.Add(live);
-            track = new DayTrack { Bounds = new Rectangle(18, 48, 764, 58), TabIndex = 0 };
+            track = new DayTrack { Bounds = new Rectangle(18, 38, 764, 58), TabIndex = 0 };
             live.TabIndex = 1;
             track.Scrubbed += () => { followsClock = false; RefreshPreview(); };
             panel.Controls.Add(track);
 
-            var settings = new Panel { Bounds = new Rectangle(32, 503, 800, 87), BackColor = Surface, TabIndex = 2 };
+            var filters = new RoundedPanel { Bounds = new Rectangle(32, 399, 800, 126), BackColor = Surface, TabIndex = 2 };
+            filters.SuspendLayout();
+            Controls.Add(filters);
+            filterTitle = AddLabel(filters, "", 18, 6, 240, 30, 12, White, FontStyle.Bold);
+            intensityLabel = AddLabel(filters, "", 262, 6, 182, 30, 10, White);
+            intensityLabel.TextAlign = ContentAlignment.MiddleRight;
+            intensityValue = AddLabel(filters, "", 723, 6, 59, 30, 10, Accent, FontStyle.Bold);
+            intensityValue.TextAlign = ContentAlignment.MiddleRight;
+            intensity = new ValueScale(true) {
+                Bounds = new Rectangle(450, 7, 271, 28), ForeColor = Accent, TabIndex = tiles.Length
+            };
+            filters.Controls.Add(intensity);
+            for (int i = 0; i < tiles.Length; i++)
+            {
+                var tile = new FilterTile((Filter)i) {
+                    Bounds = new Rectangle(14 + i * 111, 40, 106, 79), TabIndex = i
+                };
+                tiles[i] = tile;
+                filters.Controls.Add(tile);
+            }
+
+            var settings = new RoundedPanel { Bounds = new Rectangle(32, 535, 800, 87), BackColor = Surface, TabIndex = 3 };
+            settings.SuspendLayout();
             Controls.Add(settings);
-            energySaver = new CheckBox
+            energySaver = new ToggleSwitch
             {
                 Bounds = new Rectangle(18, 25, 291, 38),
                 ForeColor = White, TabIndex = 0
@@ -117,36 +158,55 @@ namespace GradientWallpaper
             settings.Controls.Add(energySaver);
 
             speedValue = AddLabel(settings, "", 333, 5, 450, 26, 10, White, FontStyle.Bold, autoSize: true);
-            speed = new SpeedScale
+            speed = new ValueScale
             {
                 Bounds = new Rectangle(320, 29, 468, 47), BackColor = Surface,
                 ForeColor = Accent, TabIndex = 1
             };
             settings.Controls.Add(speed);
 
-            startup = new CheckBox
+            startup = new ToggleSwitch
             {
-                Location = new Point(32, 608),
+                Location = new Point(32, 631),
                 Size = new Size(340, 29),
                 ForeColor = White,
-                TabIndex = 3
+                TabIndex = 4
             };
             Controls.Add(startup);
-            status = AddLabel(this, "", 33, 640, 578, 23, 9.5f, Muted);
-            toggle = MakeButton("", new Rectangle(624, 612, 208, 47), Accent, Canvas);
+            status = AddLabel(this, "", 33, 662, 578, 23, 9.5f, Muted);
+            toggle = new RoundedButton
+            {
+                Bounds = new Rectangle(624, 637, 208, 47), Primary = true,
+                BackColor = Canvas, Cursor = Cursors.Hand
+            };
             toggle.Font = new Font(Font, FontStyle.Bold);
-            toggle.TabIndex = 4;
+            toggle.TabIndex = 5;
             toggle.Click += (sender, args) => Toggle();
             Controls.Add(toggle);
 
-            menu = new ContextMenuStrip();
-            trayOpen = new ToolStripMenuItem("", null, (sender, args) => Open());
-            menu.Items.Add(trayOpen);
-            trayToggle = new ToolStripMenuItem("", null, (sender, args) => Toggle());
-            menu.Items.Add(trayToggle);
-            menu.Items.Add(new ToolStripSeparator());
-            trayExit = new ToolStripMenuItem("", null, (sender, args) => { exiting = true; Close(); });
-            menu.Items.Add(trayExit);
+            menu = new AnimatedMenu { ShowImageMargin = false, ShowCheckMargin = false, Font = Font };
+            trayOpen = new AnimatedMenu.Entry(AnimatedMenu.Glyph.Window);
+            trayToggle = new AnimatedMenu.Entry(AnimatedMenu.Glyph.Play);
+            trayExit = new AnimatedMenu.Entry(AnimatedMenu.Glyph.Exit);
+            menu.Items.AddRange(new ToolStripItem[] { trayOpen, trayToggle, new ToolStripSeparator(), trayExit });
+
+            // Wait for the fade to finish before activating or disposing the window.
+            ToolStripItem pendingCommand = null;
+            menu.ItemClicked += (sender, args) => pendingCommand = args.ClickedItem;
+            menu.Closed += (sender, args) =>
+            {
+                var command = pendingCommand;
+                pendingCommand = null;
+                if (command == null || exiting || IsDisposed || Disposing) return;
+                BeginInvoke(new Action(() =>
+                {
+                    if (exiting) return;
+                    if (command == trayOpen) Open();
+                    else if (command == trayToggle) Toggle();
+                    else if (command == trayExit) { exiting = true; Close(); }
+                }));
+            };
+            trayTimer.Tick += (sender, args) => AdvanceTrayTransition();
             tray = new NotifyIcon { Icon = appIcon, Visible = true, ContextMenuStrip = menu };
             tray.MouseClick += (sender, args) => { if (args.Button == MouseButtons.Left) Open(); };
 
@@ -155,10 +215,23 @@ namespace GradientWallpaper
                 enabled = Desktop.Enabled;
                 animated = Desktop.Animated;
                 motionSpeed = Desktop.MotionSpeed;
+                appearance = Desktop.Appearance;
                 startup.Checked = Desktop.StartWithWindows;
                 language = Language.Find(Desktop.LanguageCode);
             }
             catch (Exception ex) { SetError(TextKey.SettingsRead, ex); }
+            currentMix = targetMix = new FilterMix(appearance);
+            tiles[(int)appearance.Kind].Checked = true;
+            intensity.Value = appearance.Strength;
+            filterTimer.Tick += (sender, args) => RefreshFilter();
+            intensity.ValueChanged += (sender, args) => ChangeFilter(appearance.Kind);
+            intensity.MouseCaptureChanged += (sender, args) =>
+            {
+                if (!intensity.Capture && filterPending) CommitFilter();
+            };
+            foreach (FilterTile tile in tiles)
+                tile.CheckedChanged += (sender, args) => { if (tile.Checked) ChangeFilter(tile.Kind); };
+            track.SetFilter(currentMix);
             energySaver.Checked = !animated;
             speed.Value = motionSpeed;
             startup.CheckedChanged += (sender, args) => ChangeStartup();
@@ -171,6 +244,9 @@ namespace GradientWallpaper
             timer = new Timer { Interval = 2000 };
             timer.Tick += (sender, args) => Tick();
             timer.Start();
+            settings.ResumeLayout(false);
+            filters.ResumeLayout(false);
+            panel.ResumeLayout(false);
             ResumeLayout(false);
         }
 
@@ -200,14 +276,108 @@ namespace GradientWallpaper
             DwmSetWindowAttribute(Handle, textColor, ref text, sizeof(int));
         }
 
-        public void Open()
+        public void ShowInitial()
         {
-            if (exiting) return;
             Show();
-            if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
             RefreshPreview();
             SyncFrameTimer();
             Activate();
+        }
+
+        public void Open()
+        {
+            if (exiting) return;
+            if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
+            if (!Visible || hidingToTray) TransitionToTray(false);
+            RefreshPreview();
+            SyncFrameTimer();
+            Activate();
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            const int systemCommand = 0x0112, minimize = 0xF020, move = 0xF010;
+            if (m.Msg == systemCommand && !exiting)
+            {
+                int command = (int)(m.WParam.ToInt64() & 0xFFF0);
+                if (command == minimize && Visible)
+                {
+                    TransitionToTray(true);
+                    return;
+                }
+                if (command == move && trayTimer.Enabled) FinishTrayTransition(false);
+            }
+            base.WndProc(ref m);
+        }
+
+        private void TransitionToTray(bool hide)
+        {
+            if (trayTimer.Enabled && hidingToTray == hide) return;
+            if (!trayTimer.Enabled && Visible != hide) return;
+            hidingToTray = hide;
+            if (!trayTimer.Enabled)
+            {
+                bool animate = AnimationsEnabled && !SystemInformation.HighContrast;
+                if (!hide)
+                {
+                    // Let OnLoad finish DPI scaling and centering before measuring the path.
+                    if (animate) Opacity = 0;
+                    Show();
+                }
+                windowOrigin = Location;
+                if (!animate)
+                {
+                    FinishTrayTransition(hide);
+                    return;
+                }
+                trayOffset = OffsetTowardTray();
+                trayProgress = hide ? 0 : 1;
+                if (!hide) Location = windowOrigin + trayOffset;
+            }
+            // Reverse from the last painted frame if another request arrives mid-flight.
+            trayClock.Restart();
+            trayTimer.Start();
+        }
+
+        private Size OffsetTowardTray()
+        {
+            var screen = Screen.PrimaryScreen;
+            var area = screen.WorkingArea;
+            var bounds = screen.Bounds;
+            // The notification area normally sits at the trailing end of the taskbar.
+            int x = area.Left > bounds.Left ? bounds.Left : bounds.Right;
+            int y = area.Top > bounds.Top ? bounds.Top : bounds.Bottom;
+            double dx = x - (Left + Width / 2.0);
+            double dy = y - (Top + Height / 2.0);
+            double scale = Math.Min(.25, Width * .09 / Math.Max(1, Math.Sqrt(dx * dx + dy * dy)));
+            return new Size((int)Math.Round(dx * scale), (int)Math.Round(dy * scale));
+        }
+
+        private void AdvanceTrayTransition()
+        {
+            double ms = trayClock.Elapsed.TotalMilliseconds;
+            trayClock.Restart();
+            trayProgress += hidingToTray ? ms / 220 : -ms / 260;
+            if (trayProgress <= 0 || trayProgress >= 1)
+            {
+                FinishTrayTransition(hidingToTray);
+                return;
+            }
+            double t = Ease(trayProgress);
+            Location = new Point(windowOrigin.X + (int)Math.Round(trayOffset.Width * t),
+                windowOrigin.Y + (int)Math.Round(trayOffset.Height * t));
+            Opacity = 1 - t;
+        }
+
+        private void FinishTrayTransition(bool hide)
+        {
+            trayTimer.Stop();
+            trayClock.Reset();
+            hidingToTray = false;
+            if (hide) Hide();
+            Location = windowOrigin;
+            Opacity = 1;
+            SyncFrameTimer();
         }
 
         private void Tick()
@@ -220,7 +390,7 @@ namespace GradientWallpaper
                     if (liveWallpaper != null && !liveWallpaper.RefreshPlacement()) StopLive();
                     if (liveWallpaper == null && DateTime.UtcNow >= nextLiveAttempt)
                     {
-                        liveWallpaper = LiveWallpaper.Attach(DateTime.Now.TimeOfDay.TotalMinutes, MotionPhase);
+                        liveWallpaper = LiveWallpaper.Attach(DateTime.Now.TimeOfDay.TotalMinutes, MotionPhase, currentMix);
                         liveUnavailable = false;
                         error = null;
                         revision++;
@@ -241,10 +411,22 @@ namespace GradientWallpaper
 
         private void Animate()
         {
+            if (filterTransition.IsRunning)
+            {
+                double t = Math.Min(1, filterTransition.Elapsed.TotalMilliseconds / 320);
+                if (t >= 1)
+                {
+                    filterTransition.Stop();
+                    currentMix = targetMix;
+                    SyncFrameTimer();
+                }
+                else currentMix = new FilterMix(previousMix, targetMix, Ease(t));
+                track.SetFilter(currentMix);
+            }
             double phase = MotionPhase;
             try
             {
-                if (liveWallpaper != null) liveWallpaper.DrawFrame(DateTime.Now.TimeOfDay.TotalMinutes, phase);
+                if (liveWallpaper != null) liveWallpaper.DrawFrame(DateTime.Now.TimeOfDay.TotalMinutes, phase, currentMix);
             }
             catch (Exception ex) { LiveFailed(ex); }
             if (PreviewVisible) RefreshPreview();
@@ -252,8 +434,10 @@ namespace GradientWallpaper
 
         private void SyncFrameTimer()
         {
-            if (frameTimer != null)
-                frameTimer.Enabled = !exiting && animated && (liveWallpaper != null || PreviewVisible);
+            if (frameTimer == null) return;
+            frameTimer.Interval = filterTransition.IsRunning ? 15 : 40;
+            frameTimer.Enabled = !exiting && (filterTransition.IsRunning ||
+                (animated && (liveWallpaper != null || PreviewVisible)));
         }
 
         private void StopLive()
@@ -277,7 +461,12 @@ namespace GradientWallpaper
         {
             double minute = followsClock ? DateTime.Now.TimeOfDay.TotalMinutes : track.Minute;
             track.Minute = (int)minute;
-            preview.ShowTime(animated ? minute : (int)minute, followsClock, animated, animated ? MotionPhase : 0);
+            preview.ShowTime(animated ? minute : (int)minute, followsClock, animated, animated ? MotionPhase : 0, currentMix);
+            if (tileMinute != track.Minute)
+            {
+                tileMinute = track.Minute;
+                foreach (FilterTile tile in tiles) tile.ShowTime(tileMinute);
+            }
             live.Enabled = !followsClock;
         }
 
@@ -304,11 +493,75 @@ namespace GradientWallpaper
             startup.Text = language[TextKey.Startup];
             trayOpen.Text = String.Format(language.Culture, language[TextKey.Open], AppInfo.DisplayName);
             trayExit.Text = language[TextKey.Exit];
+            int rowHeight = Font.Height * 2;
+            int textWidth = 0;
+            foreach (TextKey key in new[] { TextKey.Enable, TextKey.Pause, TextKey.Exit })
+                textWidth = Math.Max(textWidth, TextRenderer.MeasureText(language[key], Font).Width);
+            textWidth = Math.Max(textWidth, TextRenderer.MeasureText(trayOpen.Text, Font).Width);
+            menu.MinimumSize = new Size(textWidth + rowHeight * 3 / 2, 0);
+            foreach (var command in new[] { trayOpen, trayToggle, trayExit })
+            {
+                command.AutoSize = false;
+                command.Size = new Size(menu.MinimumSize.Width, rowHeight);
+            }
             track.SetLanguage(language);
+            filterTitle.Text = language[TextKey.Filters];
+            intensityLabel.Text = language[TextKey.Strength];
+            intensity.SetLanguage(language);
+            foreach (FilterTile tile in tiles)
+                tile.Text = language[(TextKey)Enum.Parse(typeof(TextKey), tile.Kind.ToString())];
             speed.SetLanguage(language);
             preview.SetLanguage(language);
             RefreshPreview();
             UpdateState();
+        }
+
+        private void ChangeFilter(Filter kind)
+        {
+            bool switching = kind != appearance.Kind;
+            appearance = new FilterSettings(kind, intensity.Value);
+            targetMix = new FilterMix(appearance);
+            if (switching && PreviewVisible && AnimationsEnabled)
+            {
+                previousMix = currentMix;
+                filterTransition.Restart();
+                SyncFrameTimer();
+            }
+            else if (!filterTransition.IsRunning) currentMix = targetMix;
+            revision++;
+            filterPending = true;
+            if (intensity.Capture)
+            {
+                intensityValue.Text = intensity.Format(appearance.Strength);
+                // Coalesce mouse moves without restarting the frame deadline.
+                if (!filterTimer.Enabled) filterTimer.Start();
+                return;
+            }
+            CommitFilter();
+        }
+
+        private void RefreshFilter()
+        {
+            filterTimer.Stop();
+            track.SetFilter(currentMix);
+            // Animated previews already consume the latest settings on each frame.
+            if (!animated) RefreshPreview();
+        }
+
+        private void CommitFilter()
+        {
+            filterPending = false;
+            RefreshFilter();
+            try
+            {
+                Desktop.Appearance = appearance;
+                if (error == TextKey.EnabledSave) error = null;
+            }
+            catch (Exception ex) { SetError(TextKey.EnabledSave, ex); }
+            appliedMinute = null;
+            retryAt = DateTime.MinValue;
+            UpdateState();
+            UpdateWallpaper();
         }
 
         private void ChangeMode()
@@ -400,7 +653,7 @@ namespace GradientWallpaper
         {
             DateTime now = DateTime.Now;
             var stamp = now.AddTicks(-(now.Ticks % TimeSpan.TicksPerMinute));
-            if (exiting || !enabled || liveWallpaper != null || applying ||
+            if (exiting || filterPending || !enabled || liveWallpaper != null || applying ||
                 appliedMinute == stamp || DateTime.UtcNow < retryAt) return;
 
             int generation = revision;
@@ -410,7 +663,8 @@ namespace GradientWallpaper
             {
                 var display = Screen.PrimaryScreen.Bounds.Size;
                 string path = Desktop.NextPath();
-                await Task.Run(() => Desktop.Render(path, Sky.Minute(stamp), display));
+                FilterSettings snapshot = appearance;
+                await Task.Run(() => Desktop.Render(path, Sky.Minute(stamp), display, snapshot));
                 if (exiting || generation != revision) return;
                 Desktop.Apply(path);
                 appliedMinute = stamp;
@@ -428,6 +682,7 @@ namespace GradientWallpaper
             {
                 applying = false;
                 if (!exiting) UpdateState();
+                if (generation != revision) UpdateWallpaper();
             }
         }
 
@@ -441,7 +696,11 @@ namespace GradientWallpaper
         {
             string action = language[enabled ? TextKey.Pause : TextKey.Enable];
             toggle.Text = action;
+            trayToggle.Icon = enabled ? AnimatedMenu.Glyph.Pause : AnimatedMenu.Glyph.Play;
             trayToggle.Text = action;
+            intensity.Enabled = appearance.Kind != Filter.Original;
+            intensityLabel.ForeColor = intensity.Enabled ? White : Muted;
+            intensityValue.Text = intensity.Enabled ? intensity.Format(appearance.Strength) : "—";
             speed.Enabled = animated;
             speedValue.ForeColor = animated ? White : Muted;
             string speedLabel = language[TextKey.Speed];
@@ -458,15 +717,16 @@ namespace GradientWallpaper
 
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
+            if (filterPending) CommitFilter();
             if (!exiting && e.CloseReason == CloseReason.UserClosing)
             {
                 e.Cancel = true;
-                Hide();
-                SyncFrameTimer();
+                TransitionToTray(true);
             }
             else
             {
                 exiting = true;
+                trayTimer.Stop();
                 tray.Visible = false;
                 timer.Stop();
                 frameTimer.Stop();
@@ -479,6 +739,8 @@ namespace GradientWallpaper
         {
             if (disposing)
             {
+                trayTimer.Dispose();
+                filterTimer.Dispose();
                 if (timer != null) timer.Dispose();
                 if (frameTimer != null) frameTimer.Dispose();
                 StopLive();
@@ -506,18 +768,149 @@ namespace GradientWallpaper
             return label;
         }
 
-        private static Button MakeButton(string text, Rectangle bounds, Color fill, Color color)
+        private sealed class BrandIcon : PictureBox
         {
-            var button = new Button
+            protected override void OnPaint(PaintEventArgs e)
             {
-                Text = text, Bounds = bounds, FlatStyle = FlatStyle.Flat,
-                UseVisualStyleBackColor = false, BackColor = fill, ForeColor = color,
-                Cursor = Cursors.Hand
-            };
-            button.FlatAppearance.BorderColor = Color.FromArgb(107, 103, 136);
-            button.FlatAppearance.MouseOverBackColor = Color.FromArgb(
-                Math.Min(255, fill.R + 15), Math.Min(255, fill.G + 15), Math.Min(255, fill.B + 15));
-            return button;
+                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                using (var path = Rounded(ClientRectangle, Width / 4))
+                using (var brush = new TextureBrush(Image))
+                {
+                    brush.ScaleTransform((float)Width / Image.Width, (float)Height / Image.Height);
+                    e.Graphics.FillPath(brush, path);
+                }
+            }
+        }
+
+        [DllImport("user32.dll")]
+        private static extern bool SystemParametersInfo(uint action, uint param, out int value, uint flags);
+
+        internal static bool AnimationsEnabled
+        {
+            get
+            {
+                const uint getClientAreaAnimation = 0x1042;
+                int enabled;
+                return !SystemParametersInfo(getClientAreaAnimation, 0, out enabled, 0) || enabled != 0;
+            }
+        }
+
+        internal static double Ease(double t) { return t * t * (3 - 2 * t); }
+
+        internal static Color MixColor(Color from, Color to, double t)
+        {
+            return Color.FromArgb((int)(from.R + (to.R - from.R) * t),
+                (int)(from.G + (to.G - from.G) * t),
+                (int)(from.B + (to.B - from.B) * t));
+        }
+
+        // Keep native CheckBox keyboard, accessibility and CheckedChanged behavior.
+        private sealed class ToggleSwitch : CheckBox
+        {
+            private readonly Timer animation = new Timer { Interval = 15 };
+            private readonly Stopwatch elapsed = new Stopwatch();
+            private double position;
+            private double start;
+            private readonly InteractionMotion motion;
+
+            public ToggleSwitch()
+            {
+                motion = new InteractionMotion(this);
+                DoubleBuffered = true;
+                Cursor = Cursors.Hand;
+                animation.Tick += (sender, args) =>
+                {
+                    double t = Math.Min(1, elapsed.Elapsed.TotalMilliseconds / 180);
+                    double eased = Ease(t);
+                    position = start + ((Checked ? 1 : 0) - start) * eased;
+                    if (t >= 1) animation.Stop();
+                    Invalidate();
+                };
+            }
+
+            protected override void OnCheckedChanged(EventArgs e)
+            {
+                base.OnCheckedChanged(e);
+                animation.Stop();
+                start = position;
+                double target = Checked ? 1 : 0;
+                if (IsHandleCreated && Visible && start != target && AnimationsEnabled)
+                {
+                    elapsed.Restart();
+                    animation.Start();
+                }
+                else position = target;
+                Invalidate();
+            }
+
+
+            private Color Blend(Color off, Color on)
+            {
+                return MixColor(off, on, position);
+            }
+
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                Graphics g = e.Graphics;
+                g.Clear(BackColor);
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                int h = 2 * (int)Math.Round(10 * g.DpiX / 96);
+                int margin = Math.Max(3, h / 6);
+                var rail = new Rectangle(margin, (Height - h) / 2, h * 2, h);
+                Color active = motion.Tint(Accent, Color.FromArgb(220, 208, 255), Color.FromArgb(182, 164, 240));
+                Color inactive = motion.Tint(Color.FromArgb(37, 40, 53), Color.FromArgb(54, 56, 70), Color.FromArgb(66, 64, 85));
+                using (var path = Rounded(rail, h / 2))
+                using (var fill = new SolidBrush(Blend(inactive, active)))
+                using (var edge = new Pen(Blend(motion.Tint(Muted, White, Accent), active), h / 20f))
+                {
+                    g.FillPath(fill, path);
+                    g.DrawPath(edge, path);
+                }
+                float diameter = h * (float)(.6 + .1 * motion.Hover - .16 * motion.Press);
+                float center = rail.Left + h * (.5f + (float)position);
+                var knob = new RectangleF(center - diameter / 2, rail.Top + (h - diameter) / 2, diameter, diameter);
+                using (var thumb = new SolidBrush(Blend(White, Canvas)))
+                using (var shadow = new Pen(Color.FromArgb(90, Canvas), h / 20f))
+                {
+                    g.FillEllipse(thumb, knob);
+                    g.DrawEllipse(shadow, knob);
+                }
+                if (Focused && ShowFocusCues)
+                {
+                    var focus = Rectangle.Inflate(rail, margin - 1, margin - 1);
+                    using (var path = Rounded(focus, focus.Height / 2))
+                    using (var outline = new Pen(White, h / 16f))
+                        g.DrawPath(outline, path);
+                }
+                int left = rail.Right + h / 2;
+                TextRenderer.DrawText(g, Text, Font, new Rectangle(left, 0, Width - left, Height), ForeColor,
+                    TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
+            }
+
+            protected override void Dispose(bool disposing)
+            {
+                if (disposing) animation.Dispose();
+                base.Dispose(disposing);
+            }
+        }
+
+        private sealed class RoundedPanel : Panel
+        {
+            public RoundedPanel()
+            {
+                DoubleBuffered = true;
+                ResizeRedraw = true;
+            }
+
+            protected override void OnPaintBackground(PaintEventArgs e)
+            {
+                Graphics g = e.Graphics;
+                g.Clear(Canvas);
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                using (var path = Rounded(ClientRectangle, Width * 16 / 800))
+                using (var fill = new SolidBrush(BackColor))
+                    g.FillPath(fill, path);
+            }
         }
 
         internal static GraphicsPath Rounded(Rectangle r, int radius)
@@ -532,13 +925,15 @@ namespace GradientWallpaper
             return path;
         }
 
-        private sealed class ClockButton : Button
+        private sealed class RoundedButton : Button
         {
-            private bool hovered;
-            private bool pressed;
+            private readonly InteractionMotion motion;
 
-            public ClockButton()
+            public bool Primary { get; set; }
+
+            public RoundedButton()
             {
+                motion = new InteractionMotion(this);
                 FlatStyle = FlatStyle.Flat;
                 DoubleBuffered = true;
             }
@@ -549,37 +944,28 @@ namespace GradientWallpaper
                 graphics.Clear(BackColor);
                 graphics.SmoothingMode = SmoothingMode.AntiAlias;
                 var bounds = Rectangle.Inflate(ClientRectangle, -1, -1);
+                int inset = (int)Math.Round(Height * .045 * motion.Press);
+                bounds.Inflate(-inset, -inset);
                 Color fill = Enabled
-                    ? pressed ? Color.FromArgb(63, 55, 88)
-                        : hovered ? Color.FromArgb(53, 47, 75) : Color.FromArgb(43, 39, 62)
+                    ? motion.Tint(Color.FromArgb(43, 39, 62), Color.FromArgb(60, 53, 87), Color.FromArgb(78, 68, 110))
                     : Color.FromArgb(32, 35, 50);
                 bool keyboardFocus = Focused && ShowFocusCues;
                 Color border = keyboardFocus ? Accent
-                    : Enabled ? Color.FromArgb(126, 113, 167) : Color.FromArgb(69, 72, 94);
-                using (var shape = Rounded(bounds, Math.Max(4, Height / 5)))
+                    : Enabled ? motion.Tint(Color.FromArgb(126, 113, 167), Accent, White) : Color.FromArgb(69, 72, 94);
+                if (Primary)
+                {
+                    fill = motion.Tint(Accent, Color.FromArgb(228, 219, 255), Color.FromArgb(176, 155, 239));
+                    border = keyboardFocus ? White : fill;
+                }
+                using (var shape = Rounded(bounds, Math.Max(4, Height * 10 / (Primary ? 47 : 34))))
                 using (var background = new SolidBrush(fill))
                 using (var outline = new Pen(border, keyboardFocus ? 2 : 1))
                 {
                     graphics.FillPath(background, shape);
                     graphics.DrawPath(outline, shape);
                 }
-                TextRenderer.DrawText(graphics, Text, Font, bounds, Enabled ? Accent : Muted,
+                TextRenderer.DrawText(graphics, Text, Font, bounds, Primary ? Canvas : Enabled ? Accent : Muted,
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
-            }
-
-            protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); hovered = true; Invalidate(); }
-            protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); hovered = false; Invalidate(); }
-            protected override void OnMouseDown(MouseEventArgs e)
-            {
-                base.OnMouseDown(e);
-                pressed = e.Button == MouseButtons.Left;
-                Invalidate();
-            }
-            protected override void OnMouseCaptureChanged(EventArgs e)
-            {
-                base.OnMouseCaptureChanged(e);
-                pressed = false;
-                Invalidate();
             }
         }
 
@@ -625,12 +1011,16 @@ namespace GradientWallpaper
                 Invalidate();
             }
 
-            public void ShowTime(double value, bool followsClock, bool animate, double phase)
+            private FilterMix renderedFilter;
+
+            public void ShowTime(double value, bool followsClock, bool animate, double phase, FilterMix filter)
             {
                 int displayedMinute = (int)value;
-                if (minute != displayedMinute || animated != animate || animate)
-                    Sky.Paint(image ?? (image = new Bitmap(480, 145, PixelFormat.Format24bppRgb)), value, phase);
+                if (minute != displayedMinute || animated != animate || animate ||
+                    renderedFilter != filter)
+                    Sky.Paint(image ?? (image = new Bitmap(480, 105, PixelFormat.Format24bppRgb)), value, phase, filter);
                 else if (live == followsClock) return;
+                renderedFilter = filter;
                 animated = animate;
                 if (minute != displayedMinute || live != followsClock)
                 {
@@ -690,15 +1080,115 @@ namespace GradientWallpaper
             }
         }
 
+        private sealed class FilterTile : RadioButton
+        {
+            public Filter Kind { get; private set; }
+            private readonly Bitmap sample = new Bitmap(120, 58, PixelFormat.Format24bppRgb);
+            private readonly Timer animation = new Timer { Interval = 15 };
+            private readonly Stopwatch elapsed = new Stopwatch();
+            private readonly FilterMix sampleMix;
+            private bool hovered;
+            private double hover, selection, startHover, startSelection;
+
+            public FilterTile(Filter kind)
+            {
+                Kind = kind;
+                sampleMix = new FilterMix(new FilterSettings(kind, 100));
+                animation.Tick += (sender, args) =>
+                {
+                    double t = Math.Min(1, elapsed.Elapsed.TotalMilliseconds / 160);
+                    hover = startHover + ((hovered ? 1 : 0) - startHover) * Ease(t);
+                    selection = startSelection + ((Checked ? 1 : 0) - startSelection) * Ease(t);
+                    if (t >= 1) animation.Stop();
+                    Invalidate();
+                };
+                AutoSize = false;
+                DoubleBuffered = true;
+                Cursor = Cursors.Hand;
+                Font = new Font("Segoe UI", 9);
+                SetStyle(ControlStyles.ResizeRedraw, true);
+            }
+
+            public void ShowTime(int minute)
+            {
+                Sky.Paint(sample, minute, 0, sampleMix);
+                Invalidate();
+            }
+
+            private void AnimateTile()
+            {
+                if (!IsHandleCreated || !Visible || !AnimationsEnabled)
+                {
+                    animation.Stop();
+                    hover = hovered ? 1 : 0;
+                    selection = Checked ? 1 : 0;
+                    Invalidate();
+                    return;
+                }
+                startHover = hover;
+                startSelection = selection;
+                elapsed.Restart();
+                animation.Start();
+            }
+
+            protected override void OnCheckedChanged(EventArgs e) { base.OnCheckedChanged(e); AnimateTile(); }
+            protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); hovered = true; AnimateTile(); }
+            protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); hovered = false; AnimateTile(); }
+
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                Graphics g = e.Graphics;
+                // RadioButton can skip background painting when the shared buffer is reused.
+                g.Clear(BackColor);
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                int inset = Math.Max(3, Width * 4 / 106);
+                var bounds = new Rectangle(inset, inset, Width - 2*inset, Height * 49 / 79);
+                using (var shape = Rounded(bounds, inset * 2))
+                {
+                    GraphicsState state = g.Save();
+                    g.SetClip(shape);
+                    float zoom = (float)hover * Width * .035f;
+                    var imageBounds = (RectangleF)bounds;
+                    imageBounds.Inflate(zoom, zoom * bounds.Height / bounds.Width);
+                    g.DrawImage(sample, imageBounds);
+                    using (var light = new SolidBrush(Color.FromArgb((int)(hover * 22), White)))
+                        g.FillRectangle(light, bounds);
+                    g.Restore(state);
+                }
+                if (selection > 0 || hover > 0)
+                {
+                    bounds.Inflate(inset - 2, inset - 2);
+                    int opacity = (int)(255 * selection + 150 * hover * (1 - selection));
+                    var outline = Color.FromArgb(opacity, MixColor(Muted, Accent, selection));
+                    using (var edge = new Pen(outline, (float)(inset * (.25 + .25 * selection))))
+                    using (var shape = Rounded(bounds, inset * 2 + inset - 2))
+                        g.DrawPath(edge, shape);
+                }
+                int y = Height * 56 / 79;
+                TextRenderer.DrawText(g, Text, Font, new Rectangle(0, y, Width, Height-y),
+                    MixColor(MixColor(Muted, White, hover), Accent, selection), TextFormatFlags.HorizontalCenter |
+                    TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
+                if (Focused && ShowFocusCues) ControlPaint.DrawFocusRectangle(g, ClientRectangle, Accent, Surface);
+            }
+
+            protected override void Dispose(bool disposing)
+            {
+                if (disposing) { animation.Dispose(); sample.Dispose(); }
+                base.Dispose(disposing);
+            }
+        }
+
         internal sealed class DayTrack : Control
         {
             private static readonly int[] Ticks = { 0, 360, 720, 1080, 1440 };
-            private static readonly Color[] Strip = BuildStrip();
+            private readonly InteractionMotion motion;
+            private readonly ColorBlend strip = new ColorBlend(145);
             private int minute;
             public event Action Scrubbed;
 
             public DayTrack()
             {
+                motion = new InteractionMotion(this);
                 SetStyle(ControlStyles.Selectable, true);
                 DoubleBuffered = true;
                 TabStop = true;
@@ -732,19 +1222,18 @@ namespace GradientWallpaper
             {
                 var g = e.Graphics;
                 int y = Height * 8 / 58;
-                int depth = Height * 15 / 58;
-                using (var brush = new SolidBrush(Color.Empty))
+                int depth = Height * 10 / 58;
+                int center = y + Height * 7 / 58;
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                var rail = new Rectangle(Inset, center - depth / 2, Range, depth);
+                using (var shape = Rounded(rail, depth / 2))
+                using (var brush = new LinearGradientBrush(rail, Color.Black, Color.White, 0f))
+                using (var edge = new Pen(motion.Tint(Color.FromArgb(119, 113, 145), Accent, White)))
                 {
-                    for (int i = 0; i < Strip.Length; i++)
-                    {
-                        brush.Color = Strip[i];
-                        int x = Inset + i * Range / Strip.Length;
-                        int next = Inset + (i + 1) * Range / Strip.Length;
-                        g.FillRectangle(brush, x, y, next - x + 1, depth);
-                    }
+                    brush.InterpolationColors = strip;
+                    g.FillPath(brush, shape);
+                    g.DrawPath(edge, shape);
                 }
-                using (var edge = new Pen(Color.FromArgb(119, 113, 145)))
-                    g.DrawRectangle(edge, Inset, y, Range, depth);
 
                 foreach (int tick in Ticks)
                 {
@@ -756,25 +1245,17 @@ namespace GradientWallpaper
                 }
 
                 int markerX = Inset + Range * minute / 1440;
-                int markerSize = Height * 19 / 58;
-                g.SmoothingMode = SmoothingMode.AntiAlias;
-                var marker = new Rectangle(markerX - markerSize / 2, y + (depth - markerSize) / 2,
-                    markerSize, markerSize);
-                using (var outline = new Pen(Canvas, 2))
-                using (var fill = new SolidBrush(White))
-                {
-                    g.FillEllipse(fill, marker);
-                    g.DrawEllipse(outline, marker);
-                }
-                if (Focused) ControlPaint.DrawFocusRectangle(g, ClientRectangle, Accent, Surface);
+                ValueScale.DrawThumb(g, markerX, center, Height * 8 / 58, White, Focused && ShowFocusCues, motion);
             }
 
-            private static Color[] BuildStrip()
+            public void SetFilter(FilterMix filter)
             {
-                var colors = new Color[144];
-                for (int i = 0; i < colors.Length; i++)
-                    colors[i] = Sky.TimelineColor(i * 1440 / colors.Length);
-                return colors;
+                for (int i = 0; i < strip.Colors.Length; i++)
+                {
+                    strip.Positions[i] = i / (float)(strip.Colors.Length - 1);
+                    strip.Colors[i] = Sky.TimelineColor(i * 10, filter);
+                }
+                Invalidate();
             }
 
             protected override void OnMouseDown(MouseEventArgs e)

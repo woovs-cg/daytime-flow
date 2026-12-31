@@ -23,7 +23,7 @@ namespace GradientWallpaper
         private readonly Bitmap frame;
         private readonly DesktopComposition composition;
 
-        private LiveWallpaper(IntPtr parent, IntPtr icons, Rectangle screen, double minute, double motion)
+        private LiveWallpaper(IntPtr parent, IntPtr icons, Rectangle screen, double minute, double motion, FilterMix filter)
         {
             this.parent = parent;
             this.icons = icons;
@@ -33,7 +33,7 @@ namespace GradientWallpaper
                 Math.Max(1, (int)(screen.Height * scale)), PixelFormat.Format32bppArgb);
             try
             {
-                Sky.Paint(frame, minute, motion);
+                Sky.Paint(frame, minute, motion, filter);
                 CreateHandle(new CreateParams
                 {
                     Parent = parent,
@@ -54,7 +54,7 @@ namespace GradientWallpaper
             }
         }
 
-        public static LiveWallpaper Attach(double minute, double motion)
+        public static LiveWallpaper Attach(double minute, double motion, FilterMix filter)
         {
             IntPtr progman = FindWindow("Progman", null);
             if (progman == IntPtr.Zero) throw new InvalidOperationException("Explorer desktop is unavailable.");
@@ -67,7 +67,7 @@ namespace GradientWallpaper
             {
                 IntPtr icons = FindWindowEx(progman, IntPtr.Zero, "SHELLDLL_DefView", null);
                 if (icons == IntPtr.Zero) throw new InvalidOperationException("Explorer icon layer is unavailable.");
-                return new LiveWallpaper(progman, icons, bounds, minute, motion);
+                return new LiveWallpaper(progman, icons, bounds, minute, motion, filter);
             }
 
             IntPtr worker = FindClassicWorker();
@@ -77,7 +77,7 @@ namespace GradientWallpaper
                 worker = FindClassicWorker();
             }
             if (worker == IntPtr.Zero) throw new InvalidOperationException("Explorer wallpaper layer is unavailable.");
-            return new LiveWallpaper(worker, IntPtr.Zero, bounds, minute, motion);
+            return new LiveWallpaper(worker, IntPtr.Zero, bounds, minute, motion, filter);
         }
 
         private static IntPtr FindClassicWorker()
@@ -114,10 +114,10 @@ namespace GradientWallpaper
             return true;
         }
 
-        public void DrawFrame(double minute, double motion)
+        public void DrawFrame(double minute, double motion, FilterMix filter)
         {
             if (Handle == IntPtr.Zero) return;
-            Sky.Paint(frame, minute, motion);
+            Sky.Paint(frame, minute, motion, filter);
             composition.Present(frame);
         }
 

@@ -38,10 +38,20 @@ namespace GradientWallpaper
             set { SetNumber("Animated", value ? 1 : 0); }
         }
 
+        public static FilterSettings Appearance
+        {
+            get
+            {
+                int value = GetNumber("Filter", 100);
+                return new FilterSettings((Filter)(value >> 8), value & 255);
+            }
+            set { SetNumber("Filter", ((int)value.Kind << 8) | value.Strength); }
+        }
+
         public static int MotionSpeed
         {
-            get { return SpeedScale.Snap(GetNumber("MotionSpeed", 100)); }
-            set { SetNumber("MotionSpeed", SpeedScale.Snap(value)); }
+            get { return ValueScale.SnapSpeed(GetNumber("MotionSpeed", 100)); }
+            set { SetNumber("MotionSpeed", ValueScale.SnapSpeed(value)); }
         }
 
         private static int GetNumber(string name, int fallback)
@@ -86,13 +96,13 @@ namespace GradientWallpaper
                 ? Path.Combine(Cache, "sky-b.png") : first;
         }
 
-        public static void Render(string path, int minute, Size display)
+        public static void Render(string path, int minute, Size display, FilterSettings filter)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path));
             double scale = Math.Min(1, 2560.0 / Math.Max(display.Width, display.Height));
             int width = Math.Max(1, (int)Math.Round(display.Width * scale));
             int height = Math.Max(1, (int)Math.Round(display.Height * scale));
-            using (Bitmap bitmap = Sky.Render(width, height, minute))
+            using (Bitmap bitmap = Sky.Render(width, height, minute, filter))
                 bitmap.Save(path, ImageFormat.Png);
         }
 

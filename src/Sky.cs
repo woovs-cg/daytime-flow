@@ -54,38 +54,54 @@ namespace GradientWallpaper
             return value * value * (3 - 2 * value);
         }
 
-        private static double[,] Palette(double minute)
+        private static readonly Oklch[,] Stops = BuildStops();
+
+        private static Oklch[,] BuildStops()
+        {
+            var stops = new Oklch[Times.Length, 4];
+            for (int i = 0; i < Times.Length; i++)
+            {
+                double horizon = Oklch.FromRgb(Palettes[i, 1]).Near(Math.PI * 1.5);
+                for (int j = 0; j < 4; j++)
+                {
+                    Oklch color = Oklch.FromRgb(Palettes[i, j]);
+                    color.H = color.Near(horizon);
+                    stops[i, j] = color;
+                }
+            }
+            return stops;
+        }
+
+        private static Oklch[] Palette(double minute)
         {
             minute = (minute % 1440 + 1440) % 1440;
             int start = 0;
             while (minute >= Times[start + 1]) start++;
             double t = Smooth((minute - Times[start]) / (Times[start + 1] - Times[start]));
-            var result = new double[4, 3];
-            for (int tone = 0; tone < 4; tone++)
+            var result = new Oklch[4];
+            for (int i = 0; i < 4; i++)
             {
-                for (int channel = 0; channel < 3; channel++)
-                {
-                    int shift = 8 * channel;
-                    int from = (Palettes[start, tone] >> shift) & 255;
-                    int to = (Palettes[start + 1, tone] >> shift) & 255;
-                    result[tone, channel] = from + (to - from) * t;
-                }
+                Oklch from = Stops[start, i], to = Stops[start + 1, i];
+                result[i] = new Oklch {
+                    L = from.L + (to.L - from.L)*t,
+                    C = from.C + (to.C - from.C)*t,
+                    H = from.H + (to.H - from.H)*t
+                };
             }
             return result;
         }
 
-        public static Color TimelineColor(int minute)
+        public static Color TimelineColor(int minute, FilterMix filter)
         {
-            double[,] palette = Palette(minute);
-            return Color.FromArgb((int)palette[1, 2], (int)palette[1, 1], (int)palette[1, 0]);
+            return Color.FromArgb(unchecked((int)0xff000000) | Palette(minute)[1].Rgb(filter, .5));
         }
 
-        public static Bitmap Render(int width, int height, double minute)
+        public static Bitmap Render(int width, int height, double minute, FilterSettings filter = default(FilterSettings))
         {
             var bitmap = new Bitmap(width, height, PixelFormat.Format24bppRgb);
             try
             {
-                Paint(bitmap, minute, 0);
+                Paint(bitmap, minute, 0, new FilterMix(filter));
                 return bitmap;
             }
             catch
@@ -95,19 +111,20 @@ namespace GradientWallpaper
             }
         }
 
-        public static void Paint(Bitmap bitmap, double minute, double motion)
+        public static void Paint(Bitmap bitmap, double minute, double motion, FilterMix filter)
         {
             int width = bitmap.Width;
             int height = bitmap.Height;
             var pixels = bitmap.LockBits(new Rectangle(0, 0, width, height), ImageLockMode.WriteOnly, bitmap.PixelFormat);
-            try { PaintPixels(pixels, width, height, minute, motion, bitmap.PixelFormat == PixelFormat.Format32bppArgb); }
+            try { PaintPixels(pixels, width, height, minute, motion, filter, bitmap.PixelFormat == PixelFormat.Format32bppArgb); }
             finally { bitmap.UnlockBits(pixels); }
         }
 
         private static unsafe void PaintPixels(BitmapData pixels, int width, int height, double minute, double motion,
-            bool opaqueAlpha)
+            FilterMix filter, bool opaqueAlpha)
         {
-            double[,] palette = Palette(minute);
+            Oklch[] palette = Palette(minute);
+            Oklch upper = palette[0], mid = palette[1], sun = palette[2], ground = palette[3];
             double drift = Math.Sin(motion);
             double secondWave = Math.Sin(2 * motion);
             double turn = 1 - Math.Cos(motion);
@@ -148,9 +165,15 @@ namespace GradientWallpaper
                     double middle = b * skyMix;
                     double glow = (1 - foreground) * glowMix;
                     double noise = (Dither[y & 3, x & 3] + 0.5) / 16.0;
-                    for (int c = 0; c < 3; c++)
-                        *row++ = (byte)(top * palette[0, c] + middle * palette[1, c] +
-                            glow * palette[2, c] + foreground * palette[3, c] + noise);
+                    var color = new Oklch {
+                        L = top*upper.L + middle*mid.L + glow*sun.L + foreground*ground.L,
+                        C = top*upper.C + middle*mid.C + glow*sun.C + foreground*ground.C,
+                        H = top*upper.H + middle*mid.H + glow*sun.H + foreground*ground.H,
+                    };
+                    int rgb = color.Rgb(filter, noise);
+                    *row++ = (byte)rgb;
+                    *row++ = (byte)(rgb >> 8);
+                    *row++ = (byte)(rgb >> 16);
                     if (opaqueAlpha) *row++ = 255;
                 }
             }

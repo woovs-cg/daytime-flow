@@ -39,7 +39,7 @@ namespace GradientWallpaper
                         try
                         {
                             window.FormClosed += (sender, eventArgs) => Application.ExitThread();
-                            if (!inTray) window.Open();
+                            if (!inTray) window.ShowInitial();
                             Application.Run();
                         }
                         finally { listener.Unregister(null); }

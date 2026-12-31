@@ -11,7 +11,8 @@ namespace GradientWallpaper
         Language, Subtitle, DayCycle, BackToNow, EnergySaver, Speed, Startup, Open, Exit,
         SettingsRead, LanguageSave, ModeSave, SpeedSave, StartupSave, EnabledSave, WallpaperError,
         LiveFallback, Pending, LiveActive, EcoActive, Disabled, Enable, Pause, Preview, Now,
-        PreviewTime, PreviewHelp, Night, Dawn, Morning, Day, Evening, Sunset, On
+        PreviewTime, PreviewHelp, Night, Dawn, Morning, Day, Evening, Sunset, On,
+        Filters, Strength, Original, Vivid, Muted, Sepia, Contrast, Cool, Mono
     }
 
     internal sealed class Language
