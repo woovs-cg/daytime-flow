@@ -36,7 +36,7 @@ Use the sun or moon button to the left of the flag to switch the window and tray
 
 Open **About** in the main window or system tray to see the version, the author [woovs-cg](https://github.com/woovs-cg), the project link and the installed release notes. These notes work offline.
 
-**Switching from 0.3.0, 0.4.0 or an earlier release?** Choose **Exit** in the tray menu, replace the old executable with [DaytimeFlow.exe](https://github.com/woovs-cg/daytime-flow/releases/download/v0.3.1/DaytimeFlow.exe) and run it. Version 0.4.0 considers 0.3.1 an older version and will not offer it automatically. Your settings are preserved.
+**How to update.** In 0.3.1, choose Updates from the tray menu. If you use the withdrawn 0.4.0 build, the updater skips this release because the version numbers match. Choose Exit from the tray menu, replace the old file with [DaytimeFlow.exe](https://github.com/woovs-cg/daytime-flow/releases/download/v0.4.0/DaytimeFlow.exe) and run it. Your settings are preserved.
 
 Daytime Flow checks GitHub for the latest stable release at startup and every 12 hours, including while in the tray. To check manually, select the paper icon beside the flag, then **Check for updates** below the release notes. You can also select **Updates** in the tray menu.
 

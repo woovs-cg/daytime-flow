@@ -2,13 +2,21 @@
 
 [Русский](CHANGELOG.md) · [About Daytime Flow](README.en.md)
 
+## [0.4.0](https://github.com/woovs-cg/daytime-flow/releases/tag/v0.4.0)
+
+- Added light and dark themes. Use the button to the left of the flag to switch the window and tray menu together. Daytime Flow remembers your choice.
+- Combined the preview and day cycle in one panel. The time slider now follows the pointer immediately, and filter tiles refresh when you release it.
+- Grouped motion speed, energy saving and startup settings. A check mark identifies the selected filter.
+- Updated the tray and language menus. The selected language has a larger check mark, and spacing scales with Windows display settings.
+- The About window now groups the version, author and GitHub link in one card. Check for updates below the changelog and scroll through the release notes before installing.
+
 ## [0.3.1](https://github.com/woovs-cg/daytime-flow/releases/tag/v0.3.1)
 
 - Read the release notes before downloading an update. Choose **Later** to keep using the current version or **Install update** to download and restart.
 - Open **About** in the main window or tray menu to see the installed version, its changes, the author and a link to the project on GitHub.
 - All features from 0.3.0 and 0.4.0 remain available, including filters, OKLCH gradients and in-app updates.
 
-## 0.4.0 (withdrawn)
+## Original 0.4.0 build (withdrawn)
 
 **In-app updates.** Daytime Flow checks GitHub for stable releases at startup and every 12 hours, even while running in the system tray.
 
