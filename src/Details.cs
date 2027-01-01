@@ -51,8 +51,9 @@ namespace GradientWallpaper
             dialog.SuspendLayout();
             dialog.AutoScaleMode = AutoScaleMode.Dpi;
             dialog.AutoScaleDimensions = new SizeF(96, 96);
-            dialog.ClientSize = new Size(548, 432);
-            dialog.FormBorderStyle = FormBorderStyle.FixedDialog;
+            dialog.ClientSize = new Size(560, 486);
+            dialog.FormBorderStyle = FormBorderStyle.None;
+            RoundWindow(dialog);
             dialog.StartPosition = FormStartPosition.CenterParent;
             dialog.MinimizeBox = dialog.MaximizeBox = dialog.ShowInTaskbar = false;
             dialog.BackColor = Canvas;
@@ -60,35 +61,48 @@ namespace GradientWallpaper
             dialog.Font = Font;
             dialog.Icon = appIcon;
             dialog.Text = language[installingUpdate ? TextKey.Updates : TextKey.About];
-            dialog.HandleCreated += (sender, args) =>
+            var header = new Panel { Bounds = new Rectangle(0, 0, 560, 56), TabIndex = 3 };
+            header.SuspendLayout();
+            dialog.Controls.Add(header);
+            var title = AddLabel(header, dialog.Text, 22, 8, 460, 40, 10.5f, Ink, FontStyle.Bold);
+            SetSymbol(title, installingUpdate ? "\uE895" : "\uE946");
+            title.MouseDown += DragWindow;
+            header.MouseDown += DragWindow;
+            var closeButton = new HeaderButton(HeaderGlyph.Close)
             {
-                if (SystemInformation.HighContrast) return;
-                int dark = Light ? 0 : 1;
-                DwmSetWindowAttribute(dialog.Handle, 20, ref dark, sizeof(int));
+                Bounds = new Rectangle(506, 8, 46, 40), AccessibleName = language[TextKey.Close],
+                DialogResult = DialogResult.Cancel
             };
-            dialog.Load += (sender, args) =>
+            header.Controls.Add(closeButton);
+            header.ResumeLayout(false);
+
+            var summary = new RoundedPanel
             {
-                Rectangle area = Screen.FromControl(this).WorkingArea;
-                if (dialog.Height <= area.Height && dialog.Width <= area.Width) return;
-                dialog.AutoScroll = true;
-                dialog.Size = new Size(Math.Min(dialog.Width, area.Width), Math.Min(dialog.Height, area.Height));
+                Bounds = new Rectangle(24, 56, 512, 96), BackColor = Surface, TabIndex = 1
             };
-            dialog.Controls.Add(new BrandIcon { Bounds = new Rectangle(24, 23, 48, 48), Image = brandImage });
-            AddLabel(dialog, AppInfo.DisplayName + "  " + version, 84, 16, 442, 39, 18, Ink, FontStyle.Bold);
+            summary.SuspendLayout();
+            dialog.Controls.Add(summary);
+            summary.Controls.Add(new BrandIcon
+            {
+                Bounds = new Rectangle(18, 24, 48, 48), Image = brandImage, TabStop = false
+            });
+            AddLabel(summary, AppInfo.DisplayName, 80, 12, 232, 36, 16, Ink, FontStyle.Bold);
+            var number = AddLabel(summary, "v" + version, 316, 12, 178, 36, 10.5f, Accent, FontStyle.Bold);
+            number.TextAlign = ContentAlignment.MiddleRight;
             if (installingUpdate)
             {
-                AddLabel(dialog, String.Format(language[TextKey.ConfirmUpdate], AppUpdate.Current, version),
-                    86, 55, 438, 51, 10, Muted);
+                AddLabel(summary, String.Format(language[TextKey.ConfirmUpdate], AppUpdate.Current, version),
+                    80, 46, 414, 44, 10, Muted);
             }
             else
             {
-                AddLabel(dialog, language[TextKey.Author] + "  ·  woovs-cg", 86, 53, 430, 24, 10, Muted);
-                var link = new LinkLabel
+                AddLabel(summary, language[TextKey.Author] + "  ·  woovs-cg", 80, 48, 286, 30, 10, Muted);
+                var link = new RoundedButton
                 {
-                    Text = AppUpdate.ProjectUrl, Bounds = new Rectangle(86, 79, 438, 26),
-                    LinkColor = Accent, ActiveLinkColor = Ink, VisitedLinkColor = Accent, TabIndex = 1
+                    Text = "GitHub", Symbol = "\uE8A7", Bounds = new Rectangle(380, 46, 120, 34),
+                    AccessibleDescription = AppUpdate.ProjectUrl, Cursor = Cursors.Hand, TabIndex = 0
                 };
-                link.LinkClicked += (sender, args) =>
+                link.Click += (sender, args) =>
                 {
                     try { Process.Start(new ProcessStartInfo(AppUpdate.ProjectUrl) { UseShellExecute = true }); }
                     catch (System.ComponentModel.Win32Exception)
@@ -97,26 +111,34 @@ namespace GradientWallpaper
                             AppInfo.DisplayName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     }
                 };
-                dialog.Controls.Add(link);
+                summary.Controls.Add(link);
             }
 
-            AddLabel(dialog, language[TextKey.Changes], 22, 113, 502, 31, 12, Ink, FontStyle.Bold);
-            var panel = new RoundedPanel { Bounds = new Rectangle(24, 150, 500, 198), BackColor = Surface };
+            summary.ResumeLayout(false);
+
+            var panel = new RoundedPanel
+            {
+                Bounds = new Rectangle(24, 164, 512, 244), BackColor = Surface, TabIndex = 2
+            };
             panel.SuspendLayout();
             dialog.Controls.Add(panel);
-            panel.Controls.Add(new TextBox
+            var changes = AddLabel(panel, language[TextKey.Changes], 16, 10, 480, 32, 10.5f, Ink, FontStyle.Bold);
+            SetSymbol(changes, "\uE81C");
+            var history = new TextBox
             {
-                Bounds = new Rectangle(14, 12, 472, 174), BorderStyle = BorderStyle.None,
-                BackColor = Surface, ForeColor = Ink, Font = Font, ReadOnly = true, Multiline = true, WordWrap = true,
-                ScrollBars = ScrollBars.Vertical, AccessibleName = language[TextKey.Changes],
-                Text = String.IsNullOrWhiteSpace(notes) ? language[TextKey.NoNotes] : notes.Replace("\n• ", "\n\n• ").Replace("\n", Environment.NewLine)
-            });
+                Bounds = new Rectangle(18, 50, 476, 178), BorderStyle = BorderStyle.None,
+                BackColor = Surface, ForeColor = Ink, Font = Font, ReadOnly = true, WordWrap = true,
+                Multiline = true, AccessibleName = language[TextKey.Changes],
+                Text = String.IsNullOrWhiteSpace(notes) ? language[TextKey.NoNotes] :
+                    notes.Replace("\n• ", "\n\n• ").Replace("\n", Environment.NewLine)
+            };
+            panel.Controls.Add(history);
             panel.ResumeLayout(false);
 
             var cancel = new RoundedButton
             {
                 Text = language[installingUpdate ? TextKey.Later : TextKey.Close],
-                Bounds = new Rectangle(installingUpdate ? 168 : 352, 366, 172, 42),
+                Bounds = new Rectangle(installingUpdate ? 184 : 368, 426, 168, 38),
                 Primary = !installingUpdate, BackColor = Canvas, Cursor = Cursors.Hand,
                 DialogResult = DialogResult.Cancel, TabIndex = 0
             };
@@ -125,20 +147,42 @@ namespace GradientWallpaper
             if (installingUpdate)
                 dialog.Controls.Add(new RoundedButton
                 {
-                    Text = language[TextKey.InstallNow], Bounds = new Rectangle(352, 366, 172, 42),
-                    Primary = true, BackColor = Canvas, Cursor = Cursors.Hand, DialogResult = DialogResult.OK, TabIndex = 2
+                    Text = language[TextKey.InstallNow], Symbol = "\uE896", Bounds = new Rectangle(368, 426, 168, 38),
+                    Primary = true, BackColor = Canvas, Cursor = Cursors.Hand, DialogResult = DialogResult.OK, TabIndex = 4
                 });
             else
             {
                 updates = new RoundedButton
                 {
-                    Bounds = new Rectangle(24, 366, 292, 42), BackColor = Canvas,
-                    Cursor = Cursors.Hand, TabIndex = 2
+                    Bounds = new Rectangle(24, 426, 308, 38), Symbol = "\uE895", BackColor = Canvas,
+                    Cursor = Cursors.Hand, TabIndex = 4
                 };
                 updates.Click += (sender, args) => CheckUpdates(true, dialog);
                 dialog.Controls.Add(updates);
                 UpdateButton();
             }
+            dialog.Load += (sender, args) =>
+            {
+                // Keep the actions visible on short screens by shrinking the scrollable notes first.
+                var area = Screen.FromControl(this).WorkingArea;
+                int height = Math.Min(dialog.Height, area.Height);
+                int excess = Math.Max(0, cancel.Bottom + summary.Left - height);
+                int shrink = Math.Min(excess, Math.Max(0, history.Height - 3 * Font.Height));
+                if (shrink > 0)
+                {
+                    history.Height -= shrink;
+                    panel.Height -= shrink;
+                    foreach (Control control in dialog.Controls)
+                        if (control is RoundedButton) control.Top -= shrink;
+                }
+                if ((history.GetLineFromCharIndex(history.TextLength) + 1) * history.Font.Height > history.ClientSize.Height)
+                    history.ScrollBars = ScrollBars.Vertical;
+                dialog.AutoScroll = shrink < excess || summary.Right > area.Width;
+                dialog.Size = new Size(Math.Min(dialog.Width, area.Width), height);
+                dialog.Location = new Point(
+                    Math.Max(area.Left, Math.Min(area.Right - dialog.Width, Left + (Width - dialog.Width) / 2)),
+                    Math.Max(area.Top, Math.Min(area.Bottom - dialog.Height, Top + (Height - dialog.Height) / 2)));
+            };
             dialog.ResumeLayout(false);
             return dialog;
         }

@@ -144,6 +144,20 @@ namespace GradientWallpaper
                 RoundedEdges = false;
             }
 
+            private Rectangle RowBounds(Entry item)
+            {
+                int inset = Math.Max(3, item.Height / 9);
+                int gap = Math.Max(1, item.Height / 36);
+                int top = gap, bottom = gap;
+                if (item.Icon == Glyph.None)
+                {
+                    // Account for the native padding above and below the language list.
+                    top = Math.Max(gap, inset - item.Bounds.Top);
+                    bottom = Math.Max(gap, inset - (menu.Height - item.Bounds.Bottom));
+                }
+                return new Rectangle(inset, top, item.Width - 2 * inset, item.Height - top - bottom);
+            }
+
             protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
             {
                 var item = (Entry)e.Item;
@@ -153,12 +167,10 @@ namespace GradientWallpaper
 
                 double level = MainWindow.Ease(item.HighlightLevel);
                 if (level == 0) return;
-                int inset = Math.Max(3, item.Height / 9);
-                int gap = Math.Max(1, item.Height / 36);
-                var bounds = new Rectangle(inset, gap, item.Width - 2 * inset, item.Height - 2 * gap);
+                var bounds = RowBounds(item);
                 var state = e.Graphics.Save();
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-                using (var shape = MainWindow.Rounded(bounds, inset))
+                using (var shape = MainWindow.Rounded(bounds, bounds.Left))
                 using (var fill = new SolidBrush(MainWindow.MixColor(Surface, Highlight, level)))
                     e.Graphics.FillPath(fill, shape);
                 e.Graphics.Restore(state);
@@ -173,9 +185,11 @@ namespace GradientWallpaper
                     return;
                 }
                 e.TextColor = TextColor;
-                var bounds = e.TextRectangle;
-                bounds.Y = (e.Item.Height - bounds.Height) / 2;
-                e.TextRectangle = bounds;
+                int h = entry.Height;
+                var row = RowBounds(entry);
+                e.TextRectangle = new Rectangle(2 * h, row.Top, entry.Width - 2 * h - h / 2, row.Height);
+                e.TextFormat = TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
+                    TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis;
                 base.OnRenderItemText(e);
             }
 
@@ -255,18 +269,26 @@ namespace GradientWallpaper
             {
                 if (e.Image == null) return;
                 e.Graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                LanguagePicker.DrawFlag(e.Graphics, e.Image, e.ImageRectangle);
+                int h = e.Item.Height;
+                var row = RowBounds((Entry)e.Item);
+                int top = row.Top + (row.Height - h / 2) / 2;
+                LanguagePicker.DrawFlag(e.Graphics, e.Image, new Rectangle(h, top, h * 2 / 3, h / 2));
             }
 
             protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e)
             {
-                var box = e.ImageRectangle;
-                box.Y = (e.Item.Height - box.Height) / 2;
+                // The native check rectangle is fixed at small icon size even on scaled displays.
+                float h = e.Item.Height;
+                var row = RowBounds((Entry)e.Item);
+                float center = row.Top + row.Height / 2f;
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-                using (var pen = new Pen(Accent, Math.Max(1.5f, box.Height / 8f)))
-                    e.Graphics.DrawLines(pen, new[] { new Point(box.X + box.Width / 4, box.Y + box.Height / 2),
-                        new Point(box.X + box.Width * 2 / 5, box.Y + box.Height * 2 / 3),
-                        new Point(box.X + box.Width * 3 / 4, box.Y + box.Height / 3) });
+                using (var pen = new Pen(Accent, h / 16f))
+                {
+                    pen.StartCap = pen.EndCap = LineCap.Round;
+                    pen.LineJoin = LineJoin.Round;
+                    e.Graphics.DrawLines(pen, new[] { new PointF(h * .36f, center),
+                        new PointF(h * .49f, center + h * .13f), new PointF(h * .75f, center - h * .13f) });
+                }
             }
         }
 

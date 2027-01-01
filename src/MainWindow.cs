@@ -41,7 +41,7 @@ namespace GradientWallpaper
         private int tileMinute = -1;
         private readonly Preview preview;
         private readonly DayTrack track;
-        private readonly Button live;
+        private readonly TimeLink live;
         private readonly Button toggle;
         private readonly CheckBox startup;
         private readonly CheckBox energySaver;
@@ -106,6 +106,7 @@ namespace GradientWallpaper
             AutoScaleDimensions = new SizeF(96, 96);
             ClientSize = new Size(864, 750);
             FormBorderStyle = FormBorderStyle.None;
+            RoundWindow(this);
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
             BackColor = Canvas;
@@ -138,8 +139,8 @@ namespace GradientWallpaper
             languagePicker = new LanguagePicker { Bounds = new Rectangle(674, 8, 40, 40), TabIndex = 1 };
             languagePicker.LanguageChosen += ChangeLanguage;
             about = new HeaderButton(HeaderGlyph.Document) { Bounds = new Rectangle(716, 8, 40, 40), TabIndex = 2 };
-            minimize = new HeaderButton(HeaderGlyph.Minimize) { Bounds = new Rectangle(768, 8, 46, 40), TabIndex = 3 };
-            close = new HeaderButton(HeaderGlyph.Close) { Bounds = new Rectangle(814, 8, 46, 40), TabIndex = 4 };
+            minimize = new HeaderButton(HeaderGlyph.Minimize) { Bounds = new Rectangle(764, 8, 46, 40), TabIndex = 3 };
+            close = new HeaderButton(HeaderGlyph.Close) { Bounds = new Rectangle(810, 8, 46, 40), TabIndex = 4 };
             foreach (Control button in new Control[] { theme, languagePicker, about, minimize, close })
             {
                 button.Anchor = AnchorStyles.Top | AnchorStyles.Right;
@@ -158,14 +159,11 @@ namespace GradientWallpaper
             panel.SuspendLayout();
             content.Controls.Add(panel);
             dayCycle = AddLabel(panel, "", 18, 10, 420, 30, 10.5f, Ink, FontStyle.Bold);
-            live = new RoundedButton
-            {
-                Bounds = new Rectangle(545, 8, 251, 32), Symbol = "\uE72C",
-                Cursor = Cursors.Hand
-            };
+            live = new TimeLink { Top = 8, Height = 32, Cursor = Cursors.Hand };
             live.Click += (sender, args) => { followsClock = true; RefreshPreview(); };
             panel.Controls.Add(live);
             track = new DayTrack { Bounds = new Rectangle(4, 40, 808, 52), TabIndex = 0 };
+            panel.Layout += (sender, args) => live.AlignTo(track.RailEnd);
             live.TabIndex = 1;
             // Mouse input moves the thumb immediately. Render only the latest time per frame.
             scrubTimer.Tick += (sender, args) =>
@@ -346,26 +344,21 @@ namespace GradientWallpaper
                 e.Graphics.FillEllipse(dot, preview.Left + d / 2, status.Top + (status.Height - d) / 2, d, d);
         }
 
-        protected override void OnHandleCreated(EventArgs e)
+        private static void RoundWindow(Form window)
         {
-            base.OnHandleCreated(e);
-            UpdateWindowCorners();
-        }
-
-        protected override void OnSizeChanged(EventArgs e)
-        {
-            base.OnSizeChanged(e);
-            if (IsHandleCreated) UpdateWindowCorners();
-        }
-
-        private void UpdateWindowCorners()
-        {
-            if (WindowState == FormWindowState.Minimized || Width < 2 || Height < 2) return;
             // Borderless windows do not always receive the system corner treatment.
-            int radius;
-            using (var g = CreateGraphics()) radius = (int)Math.Round(10 * g.DpiX / 96);
-            using (var path = Rounded(ClientRectangle, Math.Min(radius, Math.Min(Width, Height) / 2)))
-                Region = new Region(path);
+            EventHandler update = (sender, args) =>
+            {
+                if (!window.IsHandleCreated || window.WindowState == FormWindowState.Minimized) return;
+                int limit = Math.Min(window.Width, window.Height) / 2;
+                if (limit < 1) return;
+                int radius;
+                using (var g = window.CreateGraphics()) radius = (int)Math.Round(10 * g.DpiX / 96);
+                using (var path = Rounded(window.ClientRectangle, Math.Min(radius, limit)))
+                    window.Region = new Region(path);
+            };
+            window.HandleCreated += update;
+            window.SizeChanged += update;
         }
 
         protected override void OnLoad(EventArgs e)
@@ -400,11 +393,13 @@ namespace GradientWallpaper
         private void DragWindow(object sender, MouseEventArgs e)
         {
             if (e.Button != MouseButtons.Left) return;
-            if (trayTimer.Enabled) FinishTrayTransition(false);
+            var window = ((Control)sender).FindForm();
+            if (window == null) return;
+            if (window == this && trayTimer.Enabled) FinishTrayTransition(false);
             ReleaseCapture();
             const int nonClientLeftDown = 0x00A1, caption = 2;
             Point cursor = Cursor.Position;
-            SendMessage(Handle, nonClientLeftDown, (IntPtr)caption,
+            SendMessage(window.Handle, nonClientLeftDown, (IntPtr)caption,
                 (IntPtr)((cursor.X & 0xffff) | (cursor.Y << 16)));
         }
 
@@ -715,6 +710,7 @@ namespace GradientWallpaper
             theme.AccessibleName = language[TextKey.Theme];
             dayCycle.Text = language[TextKey.DayCycle];
             live.Text = language[TextKey.BackToNow];
+            live.AlignTo(track.RailEnd);
             energySaver.Text = language[TextKey.EnergySaver];
             startup.Text = language[TextKey.Startup];
             trayOpen.Text = String.Format(language.Culture, language[TextKey.Open], AppInfo.DisplayName);
@@ -1194,6 +1190,38 @@ namespace GradientWallpaper
             return path;
         }
 
+        private sealed class TimeLink : Button
+        {
+            private readonly InteractionMotion motion;
+            private const TextFormatFlags Flags = TextFormatFlags.SingleLine | TextFormatFlags.NoPadding |
+                TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter | TextFormatFlags.Right;
+
+            public TimeLink()
+            {
+                FlatStyle = FlatStyle.Flat;
+                DoubleBuffered = true;
+                motion = new InteractionMotion(this);
+            }
+
+            public void AlignTo(int end)
+            {
+                int width = Height * 3 / 4 + TextRenderer.MeasureText(Text, Font, Size.Empty, Flags).Width;
+                SetBounds(end - width, Top, width, Height);
+            }
+
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                e.Graphics.Clear(BackColor);
+                int iconWidth = Height * 3 / 4;
+                DrawSymbol(e.Graphics, "\uE72C", new Rectangle(0, 0, iconWidth, Height), Enabled ? Accent : Muted);
+                Color text = Enabled ? motion.Tint(Accent, Ink, Muted) : Muted;
+                TextRenderer.DrawText(e.Graphics, Text, Font,
+                    new Rectangle(iconWidth, 0, Width - iconWidth, Height), text, Flags);
+                if (Focused && ShowFocusCues)
+                    ControlPaint.DrawFocusRectangle(e.Graphics, ClientRectangle, Ink, BackColor);
+            }
+        }
+
         private sealed class RoundedButton : Button
         {
             private readonly InteractionMotion motion;
@@ -1247,9 +1275,6 @@ namespace GradientWallpaper
 
         [DllImport("user32.dll")]
         private static extern bool DestroyIcon(IntPtr icon);
-
-        [DllImport("dwmapi.dll")]
-        private static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
 
         private static Icon CreateIcon()
         {
@@ -1513,6 +1538,7 @@ namespace GradientWallpaper
 
             private int Inset { get { return Math.Max(10, Height * 22 / 58); } }
             private int Range { get { return Math.Max(1, Width - 2 * Inset); } }
+            public int RailEnd { get { return Left + Inset + Range; } }
 
             protected override void OnPaint(PaintEventArgs e)
             {

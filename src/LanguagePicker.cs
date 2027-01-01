@@ -53,16 +53,16 @@ namespace GradientWallpaper
         {
             base.OnClick(e);
             if (options.Visible) { options.Close(); return; }
-            int unit = Math.Max(1, Height * 20 / 44);
-            int menuWidth = Height * 182 / 42;
+            int row = Math.Max(32, Height * 9 / 10);
+            int menuWidth = row * 5;
             foreach (ToolStripMenuItem item in options.Items)
-                menuWidth = Math.Max(menuWidth, TextRenderer.MeasureText(item.Text, item.Font).Width + 4 * unit);
+                menuWidth = Math.Max(menuWidth, TextRenderer.MeasureText(item.Text, item.Font).Width + row * 5 / 2);
             options.MinimumSize = new Size(menuWidth, 0);
-            options.ImageScalingSize = new Size(unit + unit / 3, unit);
+            options.ImageScalingSize = new Size(row * 2 / 3, row / 2);
             foreach (ToolStripMenuItem option in options.Items)
             {
                 option.AutoSize = false;
-                option.Size = new Size(menuWidth - 2, Math.Max(31, Height * 36 / 44));
+                option.Size = new Size(menuWidth, row);
             }
             options.Show(this, new Point(Width, Height + Height / 9), ToolStripDropDownDirection.BelowLeft);
             foreach (ToolStripMenuItem option in options.Items)
